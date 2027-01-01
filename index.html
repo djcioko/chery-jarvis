@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ro"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CHERY JARVIS — HUD v1.4</title>
+<title>CHERY JARVIS — HUD v1.8</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
 <style>
@@ -51,9 +51,24 @@ footer{padding:11px 14px}
 .roiBar{position:absolute;left:0;top:0;right:0;padding:4px 8px;font-size:11px;font-weight:900;letter-spacing:.5px;color:#04101f;background:#63dcff;border-radius:8px 8px 0 0;white-space:nowrap;overflow:hidden}
 .roiHandle{position:absolute;right:-9px;bottom:-9px;width:20px;height:20px;border-radius:50%;background:#ffb84d;border:2px solid #fff;cursor:nwse-resize;z-index:7}
 
+
+#micMeterWrap{height:14px;background:#0b2c4e;border:1px solid #3aa8d8;border-radius:8px;overflow:hidden;margin:6px 0 8px}
+#micMeter{height:100%;width:0%;background:linear-gradient(90deg,#2ecc71,#63dcff,#ffb84d);transition:width .12s}
+
+
+/* VU METRU FOOTER — vizibil permanent langa MIC */
+.vuWrap{display:flex;align-items:center;gap:10px;flex:0 0 auto;background:#07203c;border:1px solid #3aa8d8;border-radius:26px;padding:7px 12px;min-width:210px}
+.vuLabel{font-size:11px;font-weight:900;letter-spacing:1px;color:#63dcff;white-space:nowrap}
+.vuBar{position:relative;flex:1;height:16px;background:#041627;border:1px solid #2b7fb0;border-radius:9px;overflow:hidden}
+.vuFill{height:100%;width:0%;background:linear-gradient(90deg,#2ecc71 0%,#2ecc71 55%,#ffe14d 75%,#ff5252 95%);transition:width .06s linear}
+.vuPeak{position:absolute;top:0;bottom:0;width:3px;background:#fff;left:0%;box-shadow:0 0 6px #fff}
+.vuVal{font-size:12px;font-weight:900;color:#7dffb0;min-width:44px;text-align:right}
+.vuState{font-size:11px;color:#9fc6dd;white-space:nowrap}
+@media(max-width:900px){.vuWrap{min-width:150px}.vuState{display:none}}
+
 </style></head><body>
 <div class="hud">
-<header><div class="logo">CHERY<small>JARVIS v1.4</small></div><div class="status">● ONLINE&nbsp;|&nbsp;Ollama: <span id="brainState">OFFLINE</span></div></header>
+<header><div class="logo">CHERY<small>JARVIS v1.6</small></div><div class="status">● ONLINE&nbsp;|&nbsp;Ollama: <span id="brainState">OFFLINE</span></div></header>
 <main>
 <section class="panel">
 <h2>🎭 CARACTERE (vizibile)</h2>
@@ -80,6 +95,7 @@ footer{padding:11px 14px}
 <input type="file" id="photo" accept="image/*">
 <img class="prev" id="photoPrev" alt="Poză">
 <button class="btn" onclick="analyzeNow(0)">▶ Descrie poza</button>
+<p class="muted" id="photoStatus">Nicio poză descrisă încă. Alege poza, apoi apasă „Descrie poza”.</p>
 <h3>ANALIZĂ AUTOMATĂ</h3>
 <div class="timer"><select id="intervalSel"><option value="10000">10 sec</option><option value="5000">5 sec</option><option value="30000">30 sec</option><option value="60000">1 min</option></select>
 <button class="btn green" style="width:auto;margin:0" onclick="startAuto()">START</button>
@@ -113,7 +129,7 @@ footer{padding:11px 14px}
 <h3>🎤 Microfon folosit</h3>
 <select id="micSelect"><option>Apasă „Alege microfonul”</option></select>
 <button class="btn" onclick="listMics()">▶ Alege microfonul</button>
-<p class="muted" id="micInfo">Niciun microfon selectat.</p>
+<p class="muted" id="micInfo">Niciun microfon selectat.</p><div id="micMeterWrap"><div id="micMeter"></div></div><button class="btn" onclick="testMicLevel()">▶ Testează microfonul (vorbește și privește bara)</button><p class="muted" id="micTestInfo">Test: pornește microfonul selectat și mișcă bara când vorbești.</p>
 
 <h2 style="margin-top:16px">SECOND BRAIN</h2>
 <ul id="brainList"><li>• (gol)</li></ul>
@@ -146,6 +162,12 @@ footer{padding:11px 14px}
 <div id="log">CHERY: Sistem gata. Alege caracterul și vocea din panouri.</div>
 <div class="row">
 <input type="text" id="txt" placeholder="Scrie sau vorbește... (ex: ce vezi pe ecran?)" onkeydown="if(event.key==='Enter')send()">
+<div class="vuWrap" title="VU-metru: arată nivelul real care intră în microfonul selectat">
+<span class="vuLabel">MIC VU</span>
+<div class="vuBar"><div class="vuFill" id="vuFill"></div><div class="vuPeak" id="vuPeak"></div></div>
+<span class="vuVal" id="vuVal">0%</span>
+<span class="vuState" id="vuState">oprit</span>
+</div>
 <button class="mic" onclick="talk()" title="Microfon">MIC</button>
 <button class="send" onclick="send()" title="Trimite">▶</button>
 </div>
@@ -323,21 +345,29 @@ function preprocessForOCR(imgUrl){
   img.src=imgUrl;
  });
 }
+
+let selectedPhotoDataUrl='';
+function withTimeout(promise,ms){
+ return Promise.race([promise,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+}
 async function ocr(source){
  if(!window.Tesseract) return '';
- const attempts=[source];
- try{ const prep=await preprocessForOCR(source); if(prep!==source) attempts.unshift(prep); }catch(e){}
- for(const srcTry of attempts){
-  for(const lang of ['ron+eng','eng']){
-   try{
-    const r=await Tesseract.recognize(srcTry,lang,{tessedit_pageseg_mode:'6'});
-    const t=(r.data.text||'').replace(/\s+/g,' ').trim();
-    if(looksLikeText(t)) return t;
-   }catch(e){}
-  }
- }
+ // PASS 1 (rapid): o singură trecere, direct pe sursă (fișier/dataURL)
+ try{
+  const r=await withTimeout(Tesseract.recognize(source,'ron+eng',{tessedit_pageseg_mode:'6'}),30000);
+  const t=(r.data.text||'').replace(/\s+/g,' ').trim();
+  if(looksLikeText(t)) return t;
+ }catch(e){}
+ // PASS 2 (doar dacă prima nu a dat text clar): engleză
+ try{
+  const r=await withTimeout(Tesseract.recognize(source,'eng',{tessedit_pageseg_mode:'6'}),25000);
+  const t=(r.data.text||'').replace(/\s+/g,' ').trim();
+  if(looksLikeText(t)) return t;
+ }catch(e){}
  return '';
 }
+function photoStatus(msg){const el=$('photoStatus');if(el)el.innerText=msg;}
+
 function statsOf(cnv){
  try{
   const x=cnv.getContext('2d'),d=x.getImageData(0,0,cnv.width,cnv.height).data;
@@ -351,29 +381,57 @@ function pushResult(src,txt){
  results.unshift({time:new Date().toLocaleTimeString('ro-RO'),src,txt});
  $('results').innerHTML=results.map((r,i)=>`<div class="item"><b>#${results.length-i} ${r.time} — ${r.src}</b><br>${r.txt}</div>`).join('');
 }
+
 async function analyzeNow(kind){
- if(busy)return;busy=true;
+ if(busy){photoStatus('CHERY lucrează deja la o analiză. Așteaptă câteva secunde.');return;}
+ busy=true;
+ const btnPhoto=document.querySelector('[onclick="analyzeNow(0)"]');
  try{
   let txt='',src='ecran',st=null;
   if(kind===1){
-   const c=grabFrame();src='cameră/ecran';st=statsOf(c);txt=await ocr(c.toDataURL());
+   const c=grabFrame();src='cameră/ecran';st=statsOf(c);
+   photoStatus('Citesc ecranul/cameră… pot dura ~10-20 secunde pe un PC mai slab.');
+   $('hear').innerText='Citesc ecranul…';
+   txt=await ocr(c.toDataURL());
   }else{
-   const f=$('photo').files[0];
-   if(!f){say('Încarcă mai întâi o poză.');busy=false;return;}
    src='poză';
-   const url=URL.createObjectURL(f);
-   const img=new Image();img.src=url;await img.decode();
-   const c=document.createElement('canvas');c.width=320;c.height=Math.max(1,Math.round(320*img.height/img.width));
-   c.getContext('2d').drawImage(img,0,0,c.width,c.height);st=statsOf(c);
-   txt=await ocr(url);
+   const f=$('photo').files && $('photo').files[0];
+   const dataUrl=selectedPhotoDataUrl||$('photoPrev').src||'';
+   if(!f && !dataUrl){busy=false;say('Încarcă mai întâi o poză.');photoStatus('Nicio poză încărcată. Alege o poză sus, apoi apasă „Descrie poza”.');return;}
+   photoStatus('Am poza. O citesc acum (OCR)…');
+   $('hear').innerText='Citesc poza…';
+   // stats din previzualizare (fără decode nou care poate eșua)
+   try{
+    const img=$('photoPrev');
+    if(img && img.naturalWidth){
+     const c=document.createElement('canvas');
+     c.width=200;c.height=Math.max(1,Math.round(200*img.naturalHeight/img.naturalWidth));
+     c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+     st=statsOf(c);
+    }
+   }catch(e){}
+   // OCR direct pe fișier (rapid); fallback pe dataURL
+   txt=await ocr(f||dataUrl);
+   if(!txt && f) txt=await ocr(dataUrl);
   }
   const reply=describeFromOCR(txt,st,src);
   pushResult(src,reply);
+  photoStatus('Gata: descrierea este mai jos, în Rubrica Rezultate, și o spun vocal.');
   say(reply);
   if(window.confetti)confetti({particleCount:60,spread:60,origin:{y:.6}});
- }catch(e){say('Pornește camera sau partajează ecranul mai întâi.');}
- busy=false;
+ }catch(e){
+  const msg=(kind===0)
+    ? 'Nu am putut citi poza (eroare). Cap: '+((e&&e.message)||e)+'. Încearcă altă poză sau un JPG mai mic.'
+    : 'Pornește camera sau partajează ecranul mai întâi.';
+  photoStatus(msg);
+  say(msg);
+  // chiar și la eroare lăsăm o urmă vizibilă în Rezultate pentru poză
+  if(kind===0) pushResult('poză',msg);
+ }finally{
+  busy=false;
+ }
 }
+
 function startAuto(){
  stopAuto();
  const ms=+$('intervalSel').value;
@@ -390,157 +448,181 @@ function saveResults(){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download='rezultate_chery.txt';a.click();
 }
 function clearResults(){results=[];$('results').innerText='Nicio analiză încă.';}
-$('photo').onchange=()=>{const f=$('photo').files[0];if(f){$('photoPrev').src=URL.createObjectURL(f);$('photoPrev').style.display='block';}};
+$('photo').onchange=()=>{
+ const f=$('photo').files && $('photo').files[0];
+ if(!f)return;
+ photoStatus('Poză încărcată: '+f.name+' ('+Math.round(f.size/1024)+' KB). Apasă acum „Descrie poza”.');
+ const rd=new FileReader();
+ rd.onload=()=>{
+  selectedPhotoDataUrl=rd.result||'';
+  $('photoPrev').src=selectedPhotoDataUrl;
+  $('photoPrev').style.display='block';
+ };
+ rd.onerror=()=>{photoStatus('Nu am putut încărca previzualizarea, dar poți apăsa „Descrie poza” direct pe fișier.');};
+ rd.readAsDataURL(f);
+};
 
 /* Microfon pe device */
+let micStream=null,micCtx=null,micAnalyser=null,micSourceNode=null,micMeterTimer=null,micDeviceId='';
+let vuPeakVal=0,vuLastPeakAt=0;
+function micStatus(msg){const el=$('micInfo');if(el)el.innerText=msg;$('hear').innerText=msg;}
+async function ensureMicStream(){
+ const sel=$('micSelect');
+ const did=sel && sel.value && !sel.value.startsWith('Apasă') ? sel.value : '';
+ const constraints=did?{audio:{deviceId:{exact:did},echoCancellation:true,noiseSuppression:true}}:{audio:true};
+ if(micStream){
+   const cur=micStream.getAudioTracks()[0];
+   if(cur && (!did || cur.getSettings().deviceId===did)) return micStream;
+   micStream.getTracks().forEach(t=>t.stop()); micStream=null;
+ }
+ micStream=await navigator.mediaDevices.getUserMedia(constraints);
+ const tr=micStream.getAudioTracks()[0];
+ const settings=tr?tr.getSettings():{};
+ const label=tr?tr.label:'';
+ if(did) micDeviceId=did; else if(settings.deviceId) micDeviceId=settings.deviceId;
+ // sync select to actual track
+ try{
+  if(settings.deviceId && sel){
+   const has=[...sel.options].some(o=>o.value===settings.deviceId);
+   if(has) sel.value=settings.deviceId;
+  }
+ }catch(e){}
+ startMeter(micStream);
+ return micStream;
+}
+function startMeter(stream){
+ try{
+  if(!micCtx) micCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(micCtx.state==='suspended') micCtx.resume();
+  if(micSourceNode){try{micSourceNode.disconnect();}catch(e){}}
+  if(!micAnalyser){
+   micAnalyser=micCtx.createAnalyser(); micAnalyser.fftSize=512; micAnalyser.smoothingTimeConstant=0.55;
+  }
+  micSourceNode=micCtx.createMediaStreamSource(stream);
+  micSourceNode.connect(micAnalyser);
+  if(micMeterTimer) cancelAnimationFrame(micMeterTimer);
+  const data=new Uint8Array(micAnalyser.fftSize);
+  const loop=()=>{
+   micMeterTimer=requestAnimationFrame(loop);
+   if(!micAnalyser)return;
+   micAnalyser.getByteTimeDomainData(data);
+   let sum=0,peak=0;
+   for(let i=0;i<data.length;i++){const v=(data[i]-128)/128;sum+=v*v;const a=Math.abs(v);if(a>peak)peak=a;}
+   const rms=Math.sqrt(sum/data.length);
+   const pct=Math.max(0,Math.min(100,Math.round((rms*3.2+peak*0.35)*130)));
+   const now=Date.now();
+   if(pct>vuPeakVal){vuPeakVal=pct;vuLastPeakAt=now;}
+   else if(now-vuLastPeakAt>1200){vuPeakVal=Math.max(0,vuPeakVal-2);}
+   const fill=$('vuFill'),peakEl=$('vuPeak'),valEl=$('vuVal'),stEl=$('vuState'),bar=$('micMeter'),ti=$('micTestInfo');
+   if(fill)fill.style.width=pct+'%';
+   if(bar)bar.style.width=pct+'%';
+   if(peakEl)peakEl.style.left=vuPeakVal+'%';
+   if(valEl){valEl.innerText=pct+'%';valEl.style.color=pct>72?'#ff8b8b':pct>38?'#ffe14d':'#7dffb0';}
+   if(stEl)stEl.innerText=pct>38?'PUTERNIC':pct>8?'SE AUDE':pct>0?'slab':'liniște';
+   if(ti)ti.innerText=pct>8?('Se duce semnal la microfon: '+pct+'% (peak '+vuPeakVal+'%).'): 'Nu se mișcă bara: microfonul selectat nu primește sunet (muted / alt device / permisiune).';
+  };
+  loop();
+ }catch(e){
+  const ti=$('micTestInfo'); if(ti) ti.innerText='Nu pot afișa VU-metrul: '+((e&&e.message)||e);
+ }
+}
+function stopMeter(){
+ if(micMeterTimer)cancelAnimationFrame(micMeterTimer);micMeterTimer=null;
+ try{if(micSourceNode)micSourceNode.disconnect();}catch(e){}
+ const fill=$('vuFill'),valEl=$('vuVal'),stEl=$('vuState');
+ if(fill)fill.style.width='0%'; if(valEl)valEl.innerText='0%'; if(stEl)stEl.innerText='oprit';
+}
+
 async function listMics(){
  try{
-  const t=await navigator.mediaDevices.getUserMedia({audio:true});t.getTracks().forEach(x=>x.stop());
-  const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='audioinput');
-  $('micSelect').innerHTML=d.map((m,i)=>`<option value="${m.deviceId}">${m.label||('Microfon '+(i+1))}</option>`).join('')||'<option>Niciun microfon</option>';
+  micStatus('Pornește microfonul pentru permisiune…');
+  await ensureMicStream();
+  const devs=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='audioinput');
+  const sel=$('micSelect');
+  sel.innerHTML=devs.map((m,i)=>`<option value="${m.deviceId}">${m.label||('Microfon '+(i+1)+' (activează permisiunea pentru nume)')}</option>`).join('')||'<option>Niciun microfon găsit</option>';
+  if(micDeviceId && [...sel.options].some(o=>o.value===micDeviceId)) sel.value=micDeviceId;
   applyMic();
- }catch(e){say('Dă permisiune pentru microfon în browser.');}
-}
-function applyMic(){$('micInfo').innerText='Folosesc: '+$('micSelect').selectedOptions[0].text;}
-$('micSelect').onchange=applyMic;
-function talk(){
- const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR){say('Microfonul vocal merge în Chrome sau Edge.');return;}
- $('micInfo').innerText='Ascult pe: '+($('micSelect').selectedOptions[0]?.text||'microfonul selectat')+' …';
- const r=new SR();r.lang='ro-RO';
- r.onresult=e=>{$('txt').value=e.results[0][0].transcript;send();};
- r.onerror=()=>say('Nu am auzit clar.');
- r.start();
-}
-
-
-/* === CADRU LIBER (free-form) peste previzualizare: mutare + scalare === */
-let roiTimer=null,roiBusy=false,seenLines=new Set();
-function saveRoi(){
- try{
-  const f=$('roiFrame');if(!f)return;
-  localStorage.setItem('cheryRoi',JSON.stringify({l:f.style.left,t:f.style.top,w:f.style.width,h:f.style.height}));
- }catch(e){}
-}
-function initROI(){
- const frame=$('roiFrame'),wrap=$('screenWrap'),handle=$('roiHandle');
- if(!frame||!wrap)return;
- try{
-  const s=JSON.parse(localStorage.getItem('cheryRoi')||'null');
-  if(s){frame.style.left=s.l;frame.style.top=s.t;frame.style.width=s.w;frame.style.height=s.h;}
- }catch(e){}
- let drag=null;
- frame.addEventListener('pointerdown',e=>{
-  const wr=wrap.getBoundingClientRect();
-  const isHandle=(e.target===handle);
-  drag={handle:isHandle,x0:e.clientX,y0:e.clientY,
-    l:frame.offsetLeft,t:frame.offsetTop,w:frame.offsetWidth,h:frame.offsetHeight,wr:wr};
-  frame.setPointerCapture(e.pointerId);
-  e.preventDefault();
- });
- frame.addEventListener('pointermove',e=>{
-  if(!drag)return;
-  const wr=drag.wr;
-  if(drag.handle){
-   let w=Math.max(60,drag.w+(e.clientX-drag.x0));
-   let hh=Math.max(40,drag.h+(e.clientY-drag.y0));
-   frame.style.width=Math.min(w,wr.width-drag.l)+'px';
-   frame.style.height=Math.min(hh,wr.height-drag.t)+'px';
-  }else{
-   let l=Math.max(0,Math.min(wr.width-40,drag.l+(e.clientX-drag.x0)));
-   let t=Math.max(0,Math.min(wr.height-30,drag.t+(e.clientY-drag.y0)));
-   frame.style.left=l+'px';frame.style.top=t+'px';
-  }
- });
- ['pointerup','pointercancel'].forEach(ev=>frame.addEventListener(ev,()=>{
-  if(!drag)return;drag=null;
-  // normalize to %
-  const wr=wrap.getBoundingClientRect();
-  frame.style.left=(frame.offsetLeft/wr.width*100)+'%';
-  frame.style.top=(frame.offsetTop/wr.height*100)+'%';
-  frame.style.width=(frame.offsetWidth/wr.width*100)+'%';
-  frame.style.height=(frame.offsetHeight/wr.height*100)+'%';
-  saveRoi();
- }));
-}
-async function ocrRaw(source){
- if(!window.Tesseract) return '';
- let prep=source;
- try{prep=await preprocessForOCR(source);}catch(e){}
- for(const lang of ['ron+eng','eng']){
-  try{
-   const r=await Tesseract.recognize(prep,lang,{tessedit_pageseg_mode:'6'});
-   const t=(r.data.text||'').trim();
-   if(looksLikeText(t.replace(/\s+/g,' '))) return t;
-  }catch(e){}
- }
- try{
-  const r=await Tesseract.recognize(source,'ron+eng');return (r.data.text||'').trim();
- }catch(e){return '';}
-}
-function roiFractions(){
- const wrap=$('screenWrap').getBoundingClientRect();
- const f=$('roiFrame').getBoundingClientRect();
- return {
-  x:Math.max(0,(f.left-wrap.left)/wrap.width),
-  y:Math.max(0,(f.top-wrap.top)/wrap.height),
-  w:Math.min(1,(f.width)/wrap.width),
-  h:Math.min(1,(f.height)/wrap.height)
- };
-}
-async function scanROIOnce(){
- if(roiBusy)return;
- const v=$('preview');
- if(!v.videoWidth){say('Pornește mai întâi camera sau partajează ecranul.');return;}
- roiBusy=true;
- try{
-  const fr=roiFractions();
-  const c=document.createElement('canvas');
-  const sw=Math.max(50,Math.round(v.videoWidth*fr.w)),sh=Math.max(30,Math.round(v.videoHeight*fr.h));
-  const scale=Math.min(2.5,1200/Math.max(sw,1));
-  c.width=Math.round(sw*scale);c.height=Math.round(sh*scale);
-  const x=c.getContext('2d');
-  x.fillStyle='#ffffff';x.fillRect(0,0,c.width,c.height);
-  x.drawImage(v,fr.x*v.videoWidth,fr.y*v.videoHeight,sw,sh,0,0,c.width,c.height);
-  const txt=await ocrRaw(c.toDataURL());
-  const lines=txt.split(/\r?\n/).map(s=>s.trim()).filter(s=>s.length>=3);
-  const fresh=[];
-  for(const line of lines){
-   if(/^(CHERY|Tu|Kitty)\s*:/i.test(line))continue;
-   const key=line.toLowerCase().replace(/[^a-z0-9ăâîșţț ]/gi,'').trim();
-   if(!key||seenLines.has(key))continue;
-   seenLines.add(key);
-   if(seenLines.size>300){const first=seenLines.values().next().value;seenLines.delete(first);}
-   fresh.push(line);
-  }
-  if(!fresh.length){
-   $('roiState').innerText='Scanare zonă: niciun mesaj nou clar. Mută cadrul exact peste chat și mărește-l.';
-   return;
-  }
-  $('roiState').innerText='Scanare zonă: '+fresh.length+' mesaj(e) nou(i) citite.';
-  for(const line of fresh.slice(-3)){
-   pushResult('chat TikTok (zonă)',line);
-   let user='viewer',msg=line;
-   const m=line.match(/^@?([A-Za-z0-9_.\-ăâîșţț ]{1,28}?)\s*[:\-]\s+(.{2,})$/);
-   if(m){user=m[1].trim();msg=m[2].trim();}
-   if($('roiAutoReply').checked && $('tkAuto').checked) tkReply(user,msg);
-   else $('tkLog').innerText=user+': '+msg+'\n'+$('tkLog').innerText;
-  }
+  micStatus('Microfon selectat: '+sel.selectedOptions[0].text+'. Vorbește și privește bara de nivel.');
  }catch(e){
-  $('roiState').innerText='Scanarea zonei a eșuat o dată. Verifică previzualizarea.';
+  micStatus('Microfon blocat: '+friendlyMicError(e)+'. Verifică permisiunea browserului (lacătul din bara de adresă → Microphone = Allow).');
  }
- roiBusy=false;
 }
-function startRoiScan(){
- stopRoiScan();
- $('roiState').innerText='Scanare zonă pornită: citesc cadrul la fiecare 3 secunde și răspund la mesajele noi.';
- scanROIOnce();
- roiTimer=setInterval(scanROIOnce,3000);
+function applyMic(){
+ const sel=$('micSelect'); const o=sel.selectedOptions && sel.selectedOptions[0];
+ const name=o?o.text:'—';
+ micStatus('Selectat: '+name+'. Apasă „Testează microfonul”, apoi MIC.');
 }
-function stopRoiScan(){
- if(roiTimer)clearInterval(roiTimer);roiTimer=null;
- const el=$('roiState');if(el&&el.innerText.startsWith('Scanare zonă pornită'))el.innerText='Scanare zonă oprită.';
+$('micSelect').onchange=async()=>{
+ applyMic();
+ try{
+  micStatus('Comut microfonul selectat…');
+  if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;}
+  await ensureMicStream();
+  const tr=micStream&&micStream.getAudioTracks()[0];
+  micStatus('Folosesc acum: '+(tr&&tr.label?tr.label:$('micSelect').selectedOptions[0].text)+'. Vorbește să verific bara.');
+ }catch(e){micStatus('Nu pot porni microfonul selectat: '+friendlyMicError(e));}
+};
+async function testMicLevel(){
+ try{
+  micStatus('Test microfon… vorbește acum.');
+  await ensureMicStream();
+  const ti=$('micTestInfo'); if(ti) ti.innerText='Ascult nivelul… vorbește tare 3 secunde și privește bara verde.';
+ }catch(e){micStatus('Test eșuat: '+friendlyMicError(e)+'.');}
 }
+function friendlyMicError(e){
+ const n=(e&&e.name)||'';
+ if(n==='NotAllowedError'||n==='PermissionDeniedError') return 'permisiune refuzată în browser';
+ if(n==='NotFoundError'||n==='OverconstrainedError') return 'microfonul selectat nu există / nu poate fi folosit cu setările cerute';
+ if(n==='NotReadableError') return 'microfonul e folosit de altă aplicație (OBS/Discord/Chrome) — închide-o și încearcă din nou';
+ if(e&&e.message) return e.message;
+ return 'eroare necunoscută';
+}
+async function talk(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){micStatus('Recunoașterea vocală merge doar în Chrome sau Edge pe PC. În Firefox nu merge.');return;}
+ try{
+  micStatus('Pornesc microfonul selectat…');
+  const st=await ensureMicStream();
+  const tr=st.getAudioTracks()[0];
+  const devName=(tr&&tr.label)||($('micSelect').selectedOptions[0]?.text)||'microfonul implicit';
+  micStatus('Ascult pe: '+devName+' — vorbește acum (română).');
+  const r=new SR();
+  r.lang='ro-RO'; r.interimResults=true; r.continuous=false; r.maxAlternatives=1;
+  let finalText='', interimText='';
+  r.onresult=e=>{
+   let interim='';
+   for(let i=e.resultIndex;i<e.results.length;i++){
+    const t=e.results[i][0].transcript;
+    if(e.results[i].isFinal) finalText+=t; else {interim+=t; interimText=interim;}
+   }
+   const shown=(finalText||interim).trim();
+   if(shown){$('txt').value=shown;$('hear').innerText='Te-am auzit: „'+shown+'”';}
+  };
+  r.onerror=e=>{
+   const code=(e&&e.error)||'necunoscută';
+   let hint='';
+   if(code==='not-allowed') hint=' — dă Allow la microfon (lacătul de adresă).';
+   else if(code==='audio-capture') hint=' — browserul nu poate folosi microfonul selectat. Alege alt microfon din listă și testează bara de nivel.';
+   else if(code==='no-speech') hint=' — bara se mișcă? Dacă da, setează microfonul acela ca implicit în Windows (Settings → System → Sound → Input). Chrome folosește microfonul implicit Windows pentru vorbire, nu neapărat device-ul WebRTC selectat.';
+   else if(code==='network') hint=' — recunoașterea Chrome are nevoie de internet.';
+   micStatus('Nu te-am auzit clar ('+code+').'+hint+' Apasă din nou MIC și vorbește mai tare, mai aproape.');
+  };
+  r.onend=()=>{
+   const heard=(finalText||interimText).trim();
+   if(heard){
+    $('txt').value=heard;
+    send();
+   }else{
+    const vu=$('vuVal')?$('vuVal').innerText:'0%';
+    if(vuPeakVal>8) micStatus('VU-metrul a văzut semnal ('+vu+', peak '+vuPeakVal+'%), dar Chrome nu a transcris. Setează microfonul selectat ca implicit în Windows (Settings → System → Sound → Input), apoi Ctrl+F5 și MIC din nou.');
+   }
+  };
+  r.start();
+ }catch(e){
+  micStatus('Nu pot porni microfonul: '+friendlyMicError(e)+'.');
+ }
+}
+
 
 /* TikTok */
 function tkReply(user,msg){
