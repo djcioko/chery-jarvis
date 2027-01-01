@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ro"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CHERY JARVIS — HUD v1.8</title>
+<title>CHERY JARVIS — HUD v2.2</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
 <style>
@@ -66,6 +66,14 @@ footer{padding:11px 14px}
 .vuState{font-size:11px;color:#9fc6dd;white-space:nowrap}
 @media(max-width:900px){.vuWrap{min-width:150px}.vuState{display:none}}
 
+
+/* v2.2 ROI: video la aspect natural (fara plafon 180px care strica alinierea cadrului) */
+.screenWrap video{max-height:none !important;object-fit:fill !important;height:auto !important}
+#roiFrame{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+#roiFrame:active{cursor:grabbing}
+.roiBar{cursor:grab;touch-action:none;pointer-events:auto}
+.roiHandle{width:30px !important;height:30px !important;right:-12px !important;bottom:-12px !important;cursor:nwse-resize !important;touch-action:none;box-shadow:0 0 10px rgba(255,184,77,.9)}
+
 </style></head><body>
 <div class="hud">
 <header><div class="logo">CHERY<small>JARVIS v1.6</small></div><div class="status">● ONLINE&nbsp;|&nbsp;Ollama: <span id="brainState">OFFLINE</span></div></header>
@@ -84,6 +92,7 @@ footer{padding:11px 14px}
 <button class="btn" onclick="analyzeNow(1)">▶ Analizează acum</button>
 <div class="screenWrap" id="screenWrap">
 <video id="preview" autoplay muted playsinline></video>
+<p class="muted" id="screenStatus">Ecran: nepartajat încă. Apasă „Partajează ecranul” sau spune „ce vezi pe ecran”.</p>
 <div id="roiFrame"><div class="roiBar">ZONĂ CHAT TIKTOK — trage-mă, redimensionează din colțul portocaliu</div><div class="roiHandle" id="roiHandle"></div></div>
 </div>
 <button class="btn" onclick="scanROIOnce()">▶ Citește zona selectată o dată</button>
@@ -303,9 +312,50 @@ async function startScreen(){
  }catch(e){say('Ecranul nu a fost partajat.');}
 }
 function grabFrame(){
- const v=$('preview'); if(!v.videoWidth)throw 0;
- const c=$('grab');c.width=v.videoWidth;c.height=v.videoHeight;
- c.getContext('2d').drawImage(v,0,0);return c;
+ const v=$('preview'); if(!v.videoWidth)throw new Error('Fără cadru video încă');
+ const c=$('grab');
+ const maxW=1280, scale=Math.min(1,maxW/v.videoWidth);
+ c.width=Math.round(v.videoWidth*scale); c.height=Math.round(v.videoHeight*scale);
+ c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+ return c;
+}
+function setStatusAll(msg){
+ $('hear').innerText=msg;
+ const ss=$('screenStatus'); if(ss)ss.innerText=msg;
+ const ps=$('photoStatus'); if(ps)ps.innerText=msg;
+}
+function videoReadyNow(){
+ const v=$('preview');
+ return !!(v.videoWidth&&v.videoHeight&&v.readyState>=2);
+}
+function waitVideoReady(ms){
+ return new Promise((resolve)=>{
+  const v=$('preview'); const t0=Date.now();
+  const chk=()=>{
+   if(videoReadyNow()){resolve(true);return;}
+   if(Date.now()-t0>ms){resolve(false);return;}
+   setTimeout(chk,200);
+  };
+  try{ v.play && v.play().catch(()=>{}); }catch(e){}
+  chk();
+ });
+}
+async function ensureScreen(){
+ const v=$('preview');
+ if(videoReadyNow()) return true;
+ setStatusAll('Nu văd încă ecranul. Deschid selectorul de partajare — alege fereastra cu TikTok/Chrome.');
+ try{
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getDisplayMedia({video:true});
+  v.srcObject=stream;
+  const w=$('screenWrap'); if(w)w.style.display='block';
+  v.style.display='block';
+  const ok=await waitVideoReady(6000);
+  return ok;
+ }catch(e){
+  setStatusAll('Nu am primit ecranul partajat ('+((e&&e.name)||e)+'). Apasă tu butonul „Partajează ecranul”, alege fereastra, apoi spune din nou „ce vezi pe ecran”.');
+  return false;
+ }
 }
 function looksLikeText(txt){
  if(!txt) return false;
@@ -383,50 +433,66 @@ function pushResult(src,txt){
 }
 
 async function analyzeNow(kind){
- if(busy){photoStatus('CHERY lucrează deja la o analiză. Așteaptă câteva secunde.');return;}
+ if(busy){
+  const msg='CHERY lucrează deja la o analiză. Așteaptă câteva secunde și repetă.';
+  setStatusAll(msg);
+  return;
+ }
  busy=true;
- const btnPhoto=document.querySelector('[onclick="analyzeNow(0)"]');
  try{
   let txt='',src='ecran',st=null;
   if(kind===1){
-   const c=grabFrame();src='cameră/ecran';st=statsOf(c);
-   photoStatus('Citesc ecranul/cameră… pot dura ~10-20 secunde pe un PC mai slab.');
-   $('hear').innerText='Citesc ecranul…';
+   src='cameră/ecran';
+   setStatusAll('Mă uit acum…');
+   const ready=videoReadyNow() ? true : await ensureScreen();
+   if(!ready){
+    const msg='Nu văd ecranul: partajarea nu a pornit. Apasă „Partajează ecranul”, alege fereastra cu TikTok, apoi spune „ce vezi pe ecran”.';
+    pushResult(src,msg);
+    say(msg);
+    return;
+   }
+   setStatusAll('Văd ecranul. Citesc textul vizibil… (poate dura ~10-20 secunde)');
+   const c=grabFrame(); st=statsOf(c);
    txt=await ocr(c.toDataURL());
-  }else{
-   src='poză';
-   const f=$('photo').files && $('photo').files[0];
-   const dataUrl=selectedPhotoDataUrl||$('photoPrev').src||'';
-   if(!f && !dataUrl){busy=false;say('Încarcă mai întâi o poză.');photoStatus('Nicio poză încărcată. Alege o poză sus, apoi apasă „Descrie poza”.');return;}
-   photoStatus('Am poza. O citesc acum (OCR)…');
-   $('hear').innerText='Citesc poza…';
-   // stats din previzualizare (fără decode nou care poate eșua)
-   try{
-    const img=$('photoPrev');
-    if(img && img.naturalWidth){
-     const c=document.createElement('canvas');
-     c.width=200;c.height=Math.max(1,Math.round(200*img.naturalHeight/img.naturalWidth));
-     c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-     st=statsOf(c);
-    }
-   }catch(e){}
-   // OCR direct pe fișier (rapid); fallback pe dataURL
-   txt=await ocr(f||dataUrl);
-   if(!txt && f) txt=await ocr(dataUrl);
+   const reply=describeFromOCR(txt,st,src);
+   pushResult(src,reply);
+   setStatusAll(reply);
+   say(reply);
+   if(window.confetti)confetti({particleCount:50,spread:55,origin:{y:.6}});
+   return;
   }
+  // kind===0 : poză
+  src='poză';
+  const f=$('photo').files && $('photo').files[0];
+  const dataUrl=selectedPhotoDataUrl||$('photoPrev').src||'';
+  if(!f && !dataUrl){
+   const msg='Nu e nicio poză încărcată. Alege mai întâi o poză, apoi apasă „Descrie poza” sau spune „descrie poza”.';
+   pushResult(src,msg); setStatusAll(msg); say(msg); return;
+  }
+  setStatusAll('Am poza. O citesc acum…');
+  try{
+   const img=$('photoPrev');
+   if(img && img.naturalWidth){
+    const c=document.createElement('canvas');
+    c.width=200;c.height=Math.max(1,Math.round(200*img.naturalHeight/img.naturalWidth));
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    st=statsOf(c);
+   }
+  }catch(e){}
+  txt=await ocr(f||dataUrl);
+  if(!txt && f) txt=await ocr(dataUrl);
   const reply=describeFromOCR(txt,st,src);
   pushResult(src,reply);
-  photoStatus('Gata: descrierea este mai jos, în Rubrica Rezultate, și o spun vocal.');
+  setStatusAll(reply);
   say(reply);
   if(window.confetti)confetti({particleCount:60,spread:60,origin:{y:.6}});
  }catch(e){
   const msg=(kind===0)
-    ? 'Nu am putut citi poza (eroare). Cap: '+((e&&e.message)||e)+'. Încearcă altă poză sau un JPG mai mic.'
-    : 'Pornește camera sau partajează ecranul mai întâi.';
-  photoStatus(msg);
+   ? 'Nu am putut citi poza (eroare: '+((e&&e.message)||e)+'). Încearcă altă poză sau un JPG mai mic.'
+   : 'Nu am putut citi ecranul (eroare: '+((e&&e.message)||e)+'). Verifică partajarea ecranului și încearcă din nou „ce vezi pe ecran”.';
+  pushResult(kind===0?'poză':'cameră/ecran',msg);
+  setStatusAll(msg);
   say(msg);
-  // chiar și la eroare lăsăm o urmă vizibilă în Rezultate pentru poză
-  if(kind===0) pushResult('poză',msg);
  }finally{
   busy=false;
  }
@@ -624,6 +690,139 @@ async function talk(){
 }
 
 
+/* === CADRU LIBER (free-form) peste previzualizare: mutare + scalare === */
+let roiTimer=null,roiBusy=false,seenLines=new Set();
+function saveRoi(){
+ try{
+  const f=$('roiFrame');if(!f)return;
+  localStorage.setItem('cheryRoi',JSON.stringify({l:f.style.left,t:f.style.top,w:f.style.width,h:f.style.height}));
+ }catch(e){}
+}
+function initROI(){
+ const frame=$('roiFrame'),wrap=$('screenWrap'),handle=$('roiHandle');
+ if(!frame||!wrap)return;
+ try{
+  const s=JSON.parse(localStorage.getItem('cheryRoi')||'null');
+  const okVal=v=>typeof v==='string'&&/^-?[0-9.]+(%|px)$/.test(v.trim());
+  if(s&&okVal(s.w)&&okVal(s.h)){
+   frame.style.width=s.w;frame.style.height=s.h;
+   if(okVal(s.l))frame.style.left=s.l;
+   if(okVal(s.t))frame.style.top=s.t;
+  }
+ }catch(e){}
+ let drag=null;
+ frame.addEventListener('pointerdown',e=>{
+  const wr=wrap.getBoundingClientRect();
+  const isHandle=!!(e.target.closest&&e.target.closest('#roiHandle'));
+  drag={handle:isHandle,x0:e.clientX,y0:e.clientY,
+    l:frame.offsetLeft,t:frame.offsetTop,w:frame.offsetWidth,h:frame.offsetHeight,wr:wr};
+  frame.setPointerCapture(e.pointerId);
+  e.preventDefault();
+ });
+ frame.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const wr=drag.wr;
+  if(drag.handle){
+   let w=Math.max(60,drag.w+(e.clientX-drag.x0));
+   let hh=Math.max(40,drag.h+(e.clientY-drag.y0));
+   frame.style.width=Math.min(w,wr.width-drag.l)+'px';
+   frame.style.height=Math.min(hh,wr.height-drag.t)+'px';
+  }else{
+   let l=Math.max(0,Math.min(wr.width-40,drag.l+(e.clientX-drag.x0)));
+   let t=Math.max(0,Math.min(wr.height-30,drag.t+(e.clientY-drag.y0)));
+   frame.style.left=l+'px';frame.style.top=t+'px';
+  }
+ });
+ ['pointerup','pointercancel'].forEach(ev=>frame.addEventListener(ev,()=>{
+  if(!drag)return;drag=null;
+  // normalize to %
+  const wr=wrap.getBoundingClientRect();
+  frame.style.left=(frame.offsetLeft/wr.width*100)+'%';
+  frame.style.top=(frame.offsetTop/wr.height*100)+'%';
+  frame.style.width=(frame.offsetWidth/wr.width*100)+'%';
+  frame.style.height=(frame.offsetHeight/wr.height*100)+'%';
+  saveRoi();
+ }));
+}
+async function ocrRaw(source){
+ if(!window.Tesseract) return '';
+ let prep=source;
+ try{prep=await preprocessForOCR(source);}catch(e){}
+ for(const lang of ['ron+eng','eng']){
+  try{
+   const r=await Tesseract.recognize(prep,lang,{tessedit_pageseg_mode:'6'});
+   const t=(r.data.text||'').trim();
+   if(looksLikeText(t.replace(/\s+/g,' '))) return t;
+  }catch(e){}
+ }
+ try{
+  const r=await Tesseract.recognize(source,'ron+eng');return (r.data.text||'').trim();
+ }catch(e){return '';}
+}
+function roiFractions(){
+ const wrap=$('screenWrap').getBoundingClientRect();
+ const f=$('roiFrame').getBoundingClientRect();
+ return {
+  x:Math.max(0,(f.left-wrap.left)/wrap.width),
+  y:Math.max(0,(f.top-wrap.top)/wrap.height),
+  w:Math.min(1,(f.width)/wrap.width),
+  h:Math.min(1,(f.height)/wrap.height)
+ };
+}
+async function scanROIOnce(){
+ if(roiBusy)return;
+ const v=$('preview');
+ if(!v.videoWidth){say('Pornește mai întâi camera sau partajează ecranul.');return;}
+ roiBusy=true;
+ try{
+  const fr=roiFractions();
+  const c=document.createElement('canvas');
+  const sw=Math.max(50,Math.round(v.videoWidth*fr.w)),sh=Math.max(30,Math.round(v.videoHeight*fr.h));
+  const scale=Math.min(2.5,1200/Math.max(sw,1));
+  c.width=Math.round(sw*scale);c.height=Math.round(sh*scale);
+  const x=c.getContext('2d');
+  x.fillStyle='#ffffff';x.fillRect(0,0,c.width,c.height);
+  x.drawImage(v,fr.x*v.videoWidth,fr.y*v.videoHeight,sw,sh,0,0,c.width,c.height);
+  const txt=await ocrRaw(c.toDataURL());
+  const lines=txt.split(/\r?\n/).map(s=>s.trim()).filter(s=>s.length>=3);
+  const fresh=[];
+  for(const line of lines){
+   if(/^(CHERY|Tu|Kitty)\s*:/i.test(line))continue;
+   const key=line.toLowerCase().replace(/[^a-z0-9ăâîșţț ]/gi,'').trim();
+   if(!key||seenLines.has(key))continue;
+   seenLines.add(key);
+   if(seenLines.size>300){const first=seenLines.values().next().value;seenLines.delete(first);}
+   fresh.push(line);
+  }
+  if(!fresh.length){
+   $('roiState').innerText='Scanare zonă: niciun mesaj nou clar. Mută cadrul exact peste chat și mărește-l.';
+   return;
+  }
+  $('roiState').innerText='Scanare zonă: '+fresh.length+' mesaj(e) nou(i) citite.';
+  for(const line of fresh.slice(-3)){
+   pushResult('chat TikTok (zonă)',line);
+   let user='viewer',msg=line;
+   const m=line.match(/^@?([A-Za-z0-9_.\-ăâîșţț ]{1,28}?)\s*[:\-]\s+(.{2,})$/);
+   if(m){user=m[1].trim();msg=m[2].trim();}
+   if($('roiAutoReply').checked && $('tkAuto').checked) tkReply(user,msg);
+   else $('tkLog').innerText=user+': '+msg+'\n'+$('tkLog').innerText;
+  }
+ }catch(e){
+  $('roiState').innerText='Scanarea zonei a eșuat o dată. Verifică previzualizarea.';
+ }
+ roiBusy=false;
+}
+function startRoiScan(){
+ stopRoiScan();
+ $('roiState').innerText='Scanare zonă pornită: citesc cadrul la fiecare 3 secunde și răspund la mesajele noi.';
+ scanROIOnce();
+ roiTimer=setInterval(scanROIOnce,3000);
+}
+function stopRoiScan(){
+ if(roiTimer)clearInterval(roiTimer);roiTimer=null;
+ const el=$('roiState');if(el&&el.innerText.startsWith('Scanare zonă pornită'))el.innerText='Scanare zonă oprită.';
+}
+
 /* TikTok */
 function tkReply(user,msg){
  const m=msg.toLowerCase();let r='';
@@ -683,7 +882,25 @@ function tkConnect(){
 /* Comenzi exacte */
 function handle(raw){
  const t=raw.toLowerCase().replace(/^hey jarvis,?\s*/,'').replace(/^jarvis,?\s*/,'').replace(/^chery,?\s*/,'').trim();
- if(t.includes('ce vezi')){analyzeNow(1);return 'Mă uit acum.';}
+
+  const tn=t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+  if(/ce vezi|descrie.*ecran|analizeaza.*ecran|citeste.*ecran|ce scrie pe ecran/.test(tn)){
+    $('hear').innerText='Mă uit acum…';
+    analyzeNow(1);
+    return null;
+  }
+  if(/descrie.*(poza|imagine|fotografia)|fa.*descriere|descriere.*(poza|imagine)|analizeaza.*(poza|imagine)|ce.*(in poza|in imagine)|citeste.*(poza|imagine)/.test(tn)){
+    $('hear').innerText='Descriu poza acum…';
+    analyzeNow(0);
+    return null;
+  }
+  if(/(deschide|porneste).*(browser|google|youtube|tiktok|tik tok|github)/.test(tn)){
+    const site=tn.includes('youtube')?'https://www.youtube.com/':(tn.includes('tiktok')||tn.includes('tik tok'))?'https://www.tiktok.com/':tn.includes('github')?'https://github.com/':'https://www.google.com/';
+    const name=tn.includes('youtube')?'YouTube':(tn.includes('tiktok')||tn.includes('tik tok'))?'TikTok':tn.includes('github')?'GitHub':'Google';
+    let w=null; try{w=window.open(site,'_blank');}catch(e){}
+    return w?('Deschid '+name+' într-un tab nou.'):'Permite pop-up-urile pentru această pagină: Chrome a blocat deschiderea automată.';
+  }
+ /* ce vezi handled above */
  if(t.startsWith('deschide ')){
   const a=t.slice(9).trim();const ok={notepad:'Notepad',pulsedeck:'PulseDeck',obs:'OBS'};
   return ok[a]?('Deschid '+ok[a]+'.'):'Nu deschid '+a+'.';
