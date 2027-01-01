@@ -1,0 +1,2329 @@
+<!DOCTYPE html>
+<html lang="ro"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CHERY JARVIS — HUD v5.3</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:system-ui,Arial,sans-serif;background:#04101f;color:#eaf7ff;overflow:hidden}
+.hud{height:100vh;display:flex;flex-direction:column;gap:10px;padding:12px;background:radial-gradient(1100px 650px at 50% 34%,#0c3157,#061a31 58%,#030b17)}
+header,footer,.panel{border:1px solid rgba(66,190,255,.55);border-radius:16px;background:linear-gradient(180deg,rgba(9,38,70,.9),rgba(4,19,38,.94));box-shadow:0 0 18px rgba(0,170,255,.14)}
+header{display:flex;justify-content:space-between;align-items:center;padding:11px 18px}
+.logo{font-size:25px;font-weight:900;letter-spacing:4px;color:#63dcff}.logo small{font-size:12px;color:#cfeeff;letter-spacing:2px;margin-left:10px}
+.status{font-size:13px;font-weight:800;color:#ffb84d}.status b{color:#7dffb0}
+main{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(400px,1fr) 320px;gap:12px}
+.panel{padding:14px;min-height:0;overflow-y:auto}
+h2{color:#63dcff;font-size:15px;letter-spacing:1px;margin:2px 0 10px}
+h3{color:#63dcff;font-size:13px;margin:14px 0 7px}
+.btn{display:block;width:100%;text-align:left;background:#0b2c4e;color:#eaf7ff;border:1px solid #2b7fb0;border-radius:11px;padding:11px 12px;margin:6px 0;cursor:pointer;font-size:14px}
+.btn:hover{background:#12456f;border-color:#63dcff}
+.btn.active{background:#063d24;border-color:#2ecc71;color:#7dffb0;font-weight:800}
+.btn.red{color:#ff8b8b}.btn.green{background:#063d24;border-color:#2ecc71;color:#7dffb0;text-align:center;font-weight:900}
+.badge{display:inline-block;margin-top:8px;padding:5px 11px;border-radius:20px;background:#063d24;border:1px solid #2ecc71;color:#7dffb0;font-weight:800;font-size:13px}
+.muted{color:#9fc6dd;font-size:12px;line-height:1.5}
+select,input{width:100%;background:#0b2c4e;border:1px solid #3aa8d8;color:#fff;border-radius:10px;padding:10px;margin:4px 0 8px;font-size:14px}
+.center{display:flex;flex-direction:column;align-items:center;text-align:center;overflow:hidden}
+.stage{position:relative;width:300px;height:300px;flex:0 0 auto;margin:2px auto 4px}
+.ring{position:absolute;inset:0;border:2px dashed rgba(99,220,255,.55);border-radius:50%;animation:spin 14s linear infinite;pointer-events:none}
+.ring2{position:absolute;inset:32px;border:1px solid rgba(99,220,255,.35);border-radius:50%;animation:spinR 24s linear infinite;pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes spinR{to{transform:rotate(-360deg)}}
+.orb{position:absolute;left:50%;top:50%;width:200px;height:200px;transform:translate(-50%,-50%);border-radius:50%;display:grid;place-items:center;font-size:29px;font-weight:900;letter-spacing:5px;color:#fff;background:radial-gradient(circle at 35% 28%,#9becff,#0aa0e6 48%,#053d6e);border:4px solid #63dcff;box-shadow:0 0 42px rgba(0,180,255,.75);animation:pulse 2.4s infinite}
+@keyframes pulse{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.045)}}
+#hear{min-height:44px;max-width:560px;font-size:17px;line-height:1.4}
+.wave{display:flex;gap:5px;height:34px;align-items:center}.wave i{width:6px;border-radius:4px;background:#3cc8ff;animation:w .9s infinite alternate}.wave i:nth-child(2n){animation-delay:.25s}.wave i:nth-child(3n){animation-delay:.5s}@keyframes w{from{height:7px}to{height:32px}}
+video,img.prev{display:none;width:100%;max-height:180px;object-fit:contain;border:2px solid #3aa8d8;border-radius:12px;margin-top:8px;background:#000}
+ul{list-style:none;font-size:14px;line-height:1.85}
+#results,#tkLog{font-size:13px;line-height:1.55;white-space:pre-line}
+#results{max-height:230px;overflow:auto;background:rgba(2,12,26,.65);border:1px solid rgba(66,190,255,.35);border-radius:10px;padding:10px}
+#results .item{padding:7px 0;border-bottom:1px solid rgba(66,190,255,.22)}#results b{color:#63dcff}
+label.chk{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0}label.chk input{width:auto;margin:0}
+.timer{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.timer select{width:auto;margin:0}
+footer{padding:11px 14px}
+#log{height:54px;overflow:auto;font-size:14px;line-height:1.45;color:#cfeeff;white-space:pre-line;margin-bottom:8px}
+.row{display:flex;gap:9px;align-items:center}.row input{flex:1;margin:0;border-radius:26px;padding:12px 17px;font-size:16px}
+.send,.mic{flex:0 0 auto;width:50px;height:50px;border-radius:50%;border:2px solid #63dcff;color:#fff;font-weight:900;cursor:pointer}.send{background:#0aa0e6}.mic{background:#12456f}
+@media(max-width:1050px){main{grid-template-columns:1fr;overflow-y:auto}body{overflow:auto}.hud{height:auto;min-height:100vh}.stage{width:260px;height:260px}.panel{overflow:visible}}
+
+.screenWrap{position:relative;display:none;width:100%;margin-top:8px}
+.screenWrap video{width:100%;height:auto;display:block}
+#roiFrame{position:absolute;left:58%;top:16%;width:38%;height:56%;border:2px solid #63dcff;border-radius:10px;background:rgba(99,220,255,.10);box-shadow:0 0 0 1px rgba(0,0,0,.55),0 0 18px rgba(0,180,255,.45);cursor:move;touch-action:none;z-index:6}
+.roiBar{position:absolute;left:0;top:0;right:0;padding:4px 8px;font-size:11px;font-weight:900;letter-spacing:.5px;color:#04101f;background:#63dcff;border-radius:8px 8px 0 0;white-space:nowrap;overflow:hidden}
+.roiHandle{position:absolute;right:-9px;bottom:-9px;width:20px;height:20px;border-radius:50%;background:#ffb84d;border:2px solid #fff;cursor:nwse-resize;z-index:7}
+
+
+#micMeterWrap{height:14px;background:#0b2c4e;border:1px solid #3aa8d8;border-radius:8px;overflow:hidden;margin:6px 0 8px}
+#micMeter{height:100%;width:0%;background:linear-gradient(90deg,#2ecc71,#63dcff,#ffb84d);transition:width .12s}
+
+
+/* VU METRU FOOTER — vizibil permanent langa MIC */
+.vuWrap{display:flex;align-items:center;gap:10px;flex:0 0 auto;background:#07203c;border:1px solid #3aa8d8;border-radius:26px;padding:7px 12px;min-width:210px}
+.vuLabel{font-size:11px;font-weight:900;letter-spacing:1px;color:#63dcff;white-space:nowrap}
+.vuBar{position:relative;flex:1;height:16px;background:#041627;border:1px solid #2b7fb0;border-radius:9px;overflow:hidden}
+.vuFill{height:100%;width:0%;background:linear-gradient(90deg,#2ecc71 0%,#2ecc71 55%,#ffe14d 75%,#ff5252 95%);transition:width .06s linear}
+.vuPeak{position:absolute;top:0;bottom:0;width:3px;background:#fff;left:0%;box-shadow:0 0 6px #fff}
+.vuVal{font-size:12px;font-weight:900;color:#7dffb0;min-width:44px;text-align:right}
+.vuState{font-size:11px;color:#9fc6dd;white-space:nowrap}
+@media(max-width:900px){.vuWrap{min-width:150px}.vuState{display:none}}
+
+
+/* v2.2 ROI: video la aspect natural (fara plafon 180px care strica alinierea cadrului) */
+.screenWrap video{max-height:none !important;object-fit:fill !important;height:auto !important}
+#roiFrame{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+#roiFrame:active{cursor:grabbing}
+.roiBar{cursor:grab;touch-action:none;pointer-events:auto}
+.roiHandle{width:30px !important;height:30px !important;right:-12px !important;bottom:-12px !important;cursor:nwse-resize !important;touch-action:none;box-shadow:0 0 10px rgba(255,184,77,.9)}
+
+
+/* v2.8: MIC continuu — buton rosu cat asculta */
+button.mic.lb-on{background:#c0392b !important;border-color:#ff8b8b !important;color:#fff;box-shadow:0 0 14px rgba(231,76,60,.9);animation:lbpulse 1.1s infinite}
+@keyframes lbpulse{50%{box-shadow:0 0 26px rgba(231,76,60,1)}}
+.lbHint{font-size:11px;color:#ff9a9a;font-weight:900;letter-spacing:.5px}
+
+
+/* v4.6 center puppy + toggle ON/OFF */
+.stage{width:340px;height:340px}
+.centerPuppy{position:absolute;left:50%;top:50%;width:250px;height:250px;transform:translate(-50%,-50%);border-radius:50%;object-fit:cover;object-position:center 38%;border:4px solid #63dcff;box-shadow:0 0 46px rgba(0,180,255,.8),0 0 90px rgba(255,140,0,.35);background:#000}
+.centerName{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-weight:900;letter-spacing:6px;color:#fff;text-shadow:0 0 12px #00b4ff,0 0 22px #ff8c00;font-size:22px;pointer-events:none}
+body{background:#01040a}
+.hud{box-shadow:inset 0 0 120px rgba(0,120,255,.12)}
+.tgl{border-radius:12px;padding:10px 14px;font-weight:900;cursor:pointer;border:2px solid #63dcff;background:#06283d;color:#bfefff;margin:4px 4px 4px 0}
+.tgl.on{background:#5a0f0f;border-color:#ff5252;color:#fff;box-shadow:0 0 16px rgba(255,40,40,.55)}
+.tgl small{display:block;font-size:11px;opacity:.85;letter-spacing:1px}
+
+
+/* v4.8 puls catelus cand vorbeste CHERY */
+.centerPuppy{transition:transform .18s ease, box-shadow .18s ease}
+.centerPuppy.speaking{animation:pupSpeak .62s ease-in-out infinite}
+.stage.speaking .ring{border-color:rgba(255,170,60,.95);box-shadow:0 0 28px rgba(255,140,0,.45)}
+.stage.speaking .ring2{border-color:rgba(99,220,255,.9)}
+@keyframes pupSpeak{
+ 0%,100%{transform:translate(-50%,-50%) scale(1)}
+ 30%{transform:translate(-50%,-53%) scale(1.055)}
+ 55%{transform:translate(-50%,-50%) scale(1.02)}
+ 75%{transform:translate(-50%,-52%) scale(1.04)}
+}
+@media (prefers-reduced-motion: reduce){
+ .centerPuppy.speaking{animation:none}
+}
+
+
+/* v5.2 rubrici descriere ON/OFF + interval */
+.rubricCard{border:2px solid #1e82b4;border-radius:14px;padding:10px 12px;margin:10px 0;background:rgba(3,16,34,.55)}
+.rubricCard h4{margin:2px 0 8px;color:#9becff;letter-spacing:1px}
+.rubricCard select{margin:4px 6px 4px 0}
+.descState{font-size:12px;color:#ffca7a;font-weight:700}
+
+</style></head><body>
+<div class="hud">
+<header><div class="logo">CHERY<small>JARVIS v5.3</small></div><div class="status">● ONLINE&nbsp;|&nbsp;Ollama: <span id="brainState">OFFLINE</span></div></header>
+<main>
+<section class="panel">
+<h2>🎭 CARACTERE (vizibile)</h2>
+<button class="btn char-btn" data-char="normal" onclick="setChar('normal')">Normal — exact, scurt</button>
+<button class="btn char-btn active" data-char="barfitor" onclick="setChar('barfitor')">Bârfitor — descriere + caterincă scurtă</button>
+<button class="btn char-btn" data-char="sarcastic" onclick="setChar('sarcastic')">Sarcastic — scurt și tăios</button>
+<button class="btn char-btn" data-char="rapid" onclick="setChar('rapid')">Rapid — doar esența</button>
+<p class="muted" id="charInfo">Caracter activ: Bârfitor. Comenzile (ora/status/etc.) rămân exacte.</p>
+<span class="badge">✓ Zero Data Loss</span>
+<h3>📋 COMENZI — apasă una (sau spune-o la MIC)</h3>
+<div id="cmdList" style="max-height:300px;overflow:auto;border:1px solid #1e82b4;border-radius:10px;padding:8px;background:rgba(3,16,34,.55)">
+<button class="btn" onclick="run('descrie poza')">▶ descrie poza</button>
+<button class="btn" onclick="run('ce vezi pe ecran')">▶ ce vezi pe ecran</button>
+<button class="btn" onclick="run('descrie camera')">▶ descrie camera</button>
+<button class="btn" onclick="run('citeste chatul')">▶ citeste chatul (cadru)</button>
+<button class="btn" onclick="run('deschide tiktok')">▶ deschide TikTok (@djcioko)</button>
+<button class="btn" onclick="run('deschide contul meu')">▶ deschide contul meu</button>
+<button class="btn" onclick="run('deschide live-ul meu')">▶ deschide live-ul meu</button>
+<button class="btn" onclick="run('deschide browser nou')">▶ deschide browser nou</button>
+<button class="btn" onclick="run('deschide youtube')">▶ deschide YouTube</button>
+<button class="btn" onclick="run('cauta pe google muzica')">▶ cauta pe Google: muzica (exemplu)</button>
+<button class="btn" onclick="run('deschide foobar')">▶ deschide Foobar (prin punte)</button>
+<button class="btn" onclick="run('foobar play')">▶ Foobar play (Enter)</button>
+<button class="btn" onclick="run('deschide virtual dj')">▶ deschide Virtual DJ</button>
+<button class="btn" onclick="run('deschide tikfinity')">▶ deschide TikFinity</button>
+<button class="btn" onclick="run('descrie asistentul')">▶ deschide asistentul (exe)</button>
+<button class="btn" onclick="run('folder nou pe Desktop')">▶ folder nou pe Desktop</button>
+<button class="btn" onclick="run('deschide notepad')">▶ deschide Notepad</button>
+<button class="btn" onclick="run('unde ai fost')">▶ unde ai fost?</button>
+<button class="btn" onclick="run('ce ai facut')">▶ ce ai facut?</button>
+<button class="btn" onclick="run('ce stii despre mine')">▶ ce stii despre mine?</button>
+<button class="btn" onclick="run('cine esti')">▶ cine esti?</button>
+<button class="btn" onclick="run('cum esti')">▶ cum esti?</button>
+<button class="btn" onclick="run('spune o gluma')">▶ spune o gluma</button>
+<button class="btn" onclick="run('ora')">▶ ora</button>
+<button class="btn" onclick="run('status')">▶ status</button>
+<button class="btn" onclick="run('ce comenzi stii')">▶ ce comenzi stii?</button>
+<p class="muted">Comenzi speciale: <b>memoreaza: …</b> · <b>scrie in chat: …</b> · <b>scrie in Notepad: …</b> · <b>oprește microfonul</b></p>
+</div>
+
+<button class="btn" onclick="run('ce comenzi stii')">▶ Ce știe CHERY (comenzi)</button>
+<h3>CAMERĂ / ECRAN</h3>
+<p class="muted">Fiecare rubrică are ON/OFF propriu pentru flux și pentru descriere. Nimic nu pornește singur — doar de la tine.</p>
+<div class="rubricCard"><h4>🎥 CAMERĂ — descriere automată</h4>
+<button class="tgl" id="descCamBtn" onclick="toggleDesc('camera')">○ DESCRIERE CAMERĂ: OFF<small>apasă pentru ON</small></button>
+<select id="camInt" onchange="setDescInterval('camera',+this.value)" title="Interval descriere cameră"><option value="10000">10 sec</option><option value="30000">30 sec</option><option value="60000" selected>60 sec</option></select>
+<span class="descState" id="descCamState">Descriere CAMERĂ: oprită.</span>
+<p class="muted" style="margin:4px 0 0">Separată de butonul CAMERĂ ON/OFF de mai jos (fluxul camerei). Descrierea pornește doar când CAMERA e pornită.</p></div>
+<div class="rubricCard"><h4>🖥️ ECRAN SHARE — descriere automată</h4>
+<button class="tgl" id="descScreenBtn" onclick="toggleDesc('screen')">○ DESCRIERE ECRAN SHARE: OFF<small>apasă pentru ON</small></button>
+<select id="scrInt" onchange="setDescInterval('screen',+this.value)" title="Interval descriere ecran"><option value="10000">10 sec</option><option value="30000">30 sec</option><option value="60000" selected>60 sec</option></select>
+<span class="descState" id="descScreenState">Descriere ECRAN SHARE: oprită.</span>
+<p class="muted" style="margin:4px 0 0">Separată de butonul ECRAN SHARE ON/OFF (partajarea). Descrierea pornește doar când ECRANUL e partajat.</p></div>
+<div class="rubricCard"><h4>💬 ZONĂ SELECTATĂ (chat) — citire automată</h4>
+<button class="tgl" id="descZoneBtn" onclick="toggleDesc('zone')">○ DESCRIERE ZONĂ SELECTATĂ: OFF<small>apasă pentru ON</small></button>
+<select id="roiInt" onchange="setDescInterval('zone',+this.value)" title="Interval citire zonă"><option value="10000" selected>10 sec</option><option value="30000">30 sec</option><option value="60000">60 sec</option></select>
+<button class="tgl" id="tglRoiVoice" onclick="toggleRoiVoice()">● RĂSPUNS VOCAL CHAT: ON<small>apasă pentru OFF — citește zona fără să vorbească</small></button>
+<span class="descState" id="descZoneState">Descriere ZONĂ SELECTATĂ: oprită.</span>
+<p class="muted" style="margin:4px 0 0">Citește chatul din cadrul liber (OCR) și răspunde vocal la mesajele noi. Are nevoie de cameră sau ecran pornit.</p></div>
+<button class="btn red" id="stopDescAllBtn" onclick="stopAllDescriptions()" style="width:100%">■ OPREȘTE DESCRIEREA LA TOATE<small style="display:block;font-size:11px">oprește descrierea automată peste tot + vocea curentă; camera/ecranul rămân cum sunt</small></button>
+
+<button class="tgl" id="tglCam" onclick="toggleCam()">● CAMERĂ: OFF<small>apasă pentru ON</small></button><button class="tgl" id="tglScreen" onclick="toggleScreen()">● ECRAN SHARE: OFF<small>apasă pentru ON</small></button><button class="tgl" id="tglScene" onclick="stopScene()">■ OPRIRE TOT<small>cameră + ecran + scanare</small></button>
+<button class="btn" onclick="analyzeNow(1)">▶ Analizează acum (o dată)</button>
+<div class="screenWrap" id="screenWrap">
+<video id="preview" autoplay muted playsinline></video>
+<p class="muted" id="screenStatus">Cameră/ecran: nepornit încă. Apasă „Pornește camera” sau „Partajează ecranul”, apoi „Analizează acum” — vederea locală face caterincă pe ce vede.</p>
+<div id="roiFrame"><div class="roiBar">ZONĂ CHAT TIKTOK — trage-mă, redimensionează din colțul portocaliu</div><div class="roiHandle" id="roiHandle"></div></div>
+</div>
+<button class="btn" onclick="scanROIOnce()">▶ Citește zona selectată o dată</button>
+<button class="btn green" style="display:inline-block;width:auto" onclick="toggleRoi()">▶ START scanare chat</button>
+<button class="btn red" style="display:inline-block;width:auto" onclick="toggleRoi()">■ STOP</button>
+<button class="tgl" id="tglRoi" onclick="toggleRoi()">○ SCANARE ZONĂ: OFF<small>apasă pentru ON</small></button>
+<p class="muted" id="roiState">Cadru liber: poziționează-l peste chatul TikTok din previzualizare.</p>
+<label class="chk"><input type="checkbox" id="roiAutoReply" checked> Răspunde vocal la mesajele noi citite din zonă</label>
+<h3>POZĂ ÎNCĂRCATĂ</h3>
+<input type="file" id="photo" accept="image/*">
+<img class="prev" id="photoPrev" alt="Poză">
+<button class="btn" onclick="analyzeNow(0)">▶ Descrie poza</button>
+<p class="muted" id="photoStatus">Nicio poză descrisă încă. Alege poza, apoi apasă „Descrie poza”.</p>
+<h3>ANALIZĂ AUTOMATĂ</h3>
+<div class="timer"><select id="intervalSel"><option value="10000">10 sec</option><option value="5000">5 sec</option><option value="30000">30 sec</option><option value="60000">1 min</option></select>
+<button class="btn green" style="width:auto;margin:0" onclick="toggleAuto()">ON/OFF AUTO</button>
+<button class="btn red" style="width:auto;margin:0;display:inline-block" onclick="toggleAuto()">ON/OFF</button></div>
+<button class="tgl" id="tglAuto" onclick="toggleAuto()">○ SCANARE AUTO: OFF<small>apasă pentru ON</small></button>
+<p class="muted" id="autoState">Auto: oprit. Nu pornește singur — doar ON/OFF de la tine.</p>
+<label class="chk"><input type="checkbox" id="autoplay" checked> Redă automat răspunsul vocal</label>
+<button class="btn red" onclick="run('deschide chrome')">✕ chrome — REFUZAT</button>
+</section>
+
+<section class="panel center">
+<div class="stage"><div class="ring"></div><div class="ring2"></div><img class="centerPuppy" id="orb" src="chery_center.png" alt="CHERY"><div class="centerName">CHERY</div></div>
+<p id="hear">Aștept comanda…</p>
+<div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<p class="muted" style="margin-top:12px;max-width:540px">Cercurile sunt doar sus, în .stage. Caseta de tastare este jos, în footer, și nu este acoperită.</p>
+</section>
+
+<section class="panel">
+<h2>🎙 VOCE — alege din minimum 3</h2>
+<label class="muted">Voce de răspuns:</label>
+<select id="voiceSelect" onchange="saveVoiceChoice()">
+<option value="fish-custom">Fish — vocea ta (372cf0…)</option>
+<option value="fish-jarvis">Fish — vocea JARVIS (cheia ta locală)</option>
+<option value="browser-ro">2) Browser română — voce implicită</option>
+<option value="browser-slow">3) Browser română — lentă și clară</option>
+<option value="browser-fast">4) Browser rapidă — scurtă</option>
+</select>
+<p class="muted">Sub acestea se adaugă automat vocile reale din sistemul tău (dacă sunt mai multe).</p>
+<input type="password" id="fishKey" placeholder="Cheie Fish Audio (opțional, gratuită)">
+ <input type="password" id="zeroKey" placeholder="Token ZeroBot (opțional, pentru caterinca Iron Man)"> <button class="btn" onclick="localStorage.setItem('zeroKey',$('zeroKey').value.trim());say('Token ZeroBot salvat local.')">▶ Salvează tokenul ZeroBot</button>
+<button class="btn" onclick="localStorage.setItem('fishKey',$('fishKey').value.trim());say('Cheie Fish salvată local.')">▶ Salvează cheia Fish</button>
+<button class="btn" onclick="testVoice()">▶ Testează vocea selectată</button>
+
+<h3>🎤 Microfon folosit</h3>
+<select id="micSelect"><option>Apasă „Alege microfonul”</option></select>
+<button class="btn" onclick="listMics()">▶ Alege microfonul</button>
+<p class="muted" id="micInfo">Niciun microfon selectat.</p><div id="micMeterWrap"><div id="micMeter"></div></div><button class="btn" onclick="testMicLevel()">▶ Testează microfonul (vorbește și privește bara)</button><p class="muted" id="micTestInfo">Test: pornește microfonul selectat și mișcă bara când vorbești.</p>
+
+<h2 style="margin-top:16px">SECOND BRAIN</h2>
+<ul id="brainList"><li>• (gol)</li></ul>
+<h3>CALENDAR</h3><ul><li>Mâine, 11:00 — sync echipă</li></ul>
+
+<h2 style="margin-top:16px">REZULTATE ANALIZĂ</h2>
+<div id="results">Nicio analiză încă.</div>
+<button class="btn" onclick="saveResults()">⭳ Salvează rezultatele (.txt)</button>
+<button class="btn" onclick="clearResults()">✕ Șterge istoricul</button>
+
+<h2 style="margin-top:16px">🎵 TIKTOK LIVE — CHAT</h2>
+<p class="muted">Mesaje manual sau prin WebSocket. „ce vezi” → analizează ecran/camera și răspunde viewerului.</p>
+<label class="muted">Numele tău TikTok (@username):</label>
+<input type="text" id="tkHandle" placeholder="@numele_tau" oninput="saveTkHandle()" onchange="saveTkHandle()">
+<p class="muted" id="tkHandleInfo">Cont implicit: @djcioko (schimbă @numele de mai sus dacă ai alt cont).</p>
+<button class="btn green" onclick="openTikFinity()">▶ Deschide TikFinity pentru WebSocket</button>
+<button class="btn" onclick="openTikTokLive()">▶ Deschide TikTok LIVE la @numele meu</button>
+<button class="btn" onclick="openMyProfile()">▶ Deschide contul meu TikTok (@djcioko implicit)</button>
+<p class="muted">Pași: 1) Salvează @numele. 2) Deschide TikFinity + Desktop App (trebuie pornit pe același PC). 3) În TikFinity conectează LIVE-ul cu @numele. 4) Aici apasă „Conectează WebSocket” — implicit <b>ws://127.0.0.1:21213</b>.</p>
+<input type="text" id="tkWs" value="ws://127.0.0.1:21213" placeholder="ws://127.0.0.1:21213">
+<label class="chk"><input type="checkbox" id="tkAuto" checked> Răspunde automat</label>
+<input type="text" id="tkUser" placeholder="Nume viewer">
+<input type="text" id="tkMsg" placeholder="Mesaj din chat">
+<button class="btn" onclick="tkReceive()">▶ Primește mesaj (test)</button>
+<button class="btn" onclick="tkConnect()">▶ Conectează WebSocket</button>
+<div id="tkLog" style="margin-top:8px">TikTok chat: niciun mesaj încă.</div>
+</section>
+</main>
+
+<footer>
+<div id="log">CHERY: Sistem gata. Alege caracterul și vocea din panouri.</div>
+<a id="openFallback" href="#" target="_blank" rel="noopener" style="display:none;align-items:center;gap:8px;background:#c0392b;color:#fff;font-weight:900;padding:12px 16px;border-radius:12px;text-decoration:none;margin-bottom:8px">▶ APASĂ AICI pentru deschidere</a>
+<div class="row">
+<input type="text" id="txt" placeholder="Scrie sau vorbește... (ex: ce vezi pe ecran?)" onkeydown="if(event.key==='Enter')send()">
+<div class="vuWrap" title="VU-metru: arată nivelul real care intră în microfonul selectat">
+<span class="vuLabel">MIC VU</span>
+<div class="vuBar"><div class="vuFill" id="vuFill"></div><div class="vuPeak" id="vuPeak"></div></div>
+<span class="vuVal" id="vuVal">0%</span>
+<span class="vuState" id="vuState">oprit</span>
+</div>
+<button class="mic" onclick="talk()" title="Microfon">MIC</button>
+<button class="send" onclick="send()" title="Trimite">▶</button>
+</div>
+</footer>
+</div>
+<canvas id="grab" width="640" height="360" style="display:none"></canvas>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let stream=null,autoTimer=null,busy=false,results=[],tkWs=null,systemVoices=[];
+let memory=JSON.parse(localStorage.getItem('cheryBrain')||'{}');
+let currentChar=localStorage.getItem('cheryChar')||'barfitor';
+
+const CHARACTERS={
+ normal:{name:'Normal',desc:'exact, scurt'},
+ barfitor:{name:'Bârfitor',desc:'descriere corectă + caterincă scurtă'},
+ sarcastic:{name:'Sarcastic',desc:'scurt și tăios'},
+ rapid:{name:'Rapid',desc:'doar esența'}
+};
+function setChar(id){
+ if(!CHARACTERS[id])return;
+ currentChar=id;localStorage.setItem('cheryChar',id);
+ document.querySelectorAll('.char-btn').forEach(b=>b.classList.toggle('active',b.dataset.char===id));
+ $('charInfo').innerText='Caracter activ: '+CHARACTERS[id].name+'. Comenzile rămân exacte.';
+}
+function cleanExact(s){return String(s).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'').replace(/\s{2,}/g,' ').trim();}
+
+function renderBrain(){
+ const v=Object.values(memory);
+ $('brainList').innerHTML=v.length?v.map(x=>'<li>• '+x+'</li>').join(''):'<li>• (gol)</li>';
+}
+
+/* === VOCE: minimum 3 + vocile sistemului === */
+function saveVoiceChoice(){
+ localStorage.setItem('cheryVoice',$('voiceSelect').value);
+}
+function restoreVoiceChoice(){
+ $('voiceSelect').value=localStorage.getItem('cheryVoice')||'browser-ro';
+ $('fishKey').value=localStorage.getItem('fishKey')||''; try{$('zeroKey').value=localStorage.getItem('zeroKey')||'';}catch(e){}
+}
+function loadSystemVoices(){
+ try{
+  systemVoices=speechSynthesis.getVoices()||[];
+  const sel=$('voiceSelect');
+  // remove old system options (values sys-)
+  [...sel.options].filter(o=>o.value.startsWith('sys-')).forEach(o=>o.remove());
+  systemVoices.forEach((v,i)=>{
+   const o=document.createElement('option');
+   o.value='sys-'+i;
+   o.textContent='Sistem: '+v.name+' ('+v.lang+')';
+   sel.appendChild(o);
+  });
+ }catch(e){}
+}
+if('speechSynthesis' in window){
+ loadSystemVoices();
+ speechSynthesis.onvoiceschanged=loadSystemVoices;
+ setTimeout(loadSystemVoices,500);
+}
+
+/* === v4.8 puls catelus cand vorbeste CHERY === */
+let _cherySpeakTimer=null,_cherySpeakToken=0;
+function setCherySpeaking(on,fallbackMs){
+ try{
+  const orb=document.getElementById('orb');
+  const stage=orb?orb.closest('.stage'):null;
+  if(orb) orb.classList.toggle('speaking',!!on);
+  if(stage) stage.classList.toggle('speaking',!!on);
+ }catch(e){}
+ if(_cherySpeakTimer){ clearTimeout(_cherySpeakTimer); _cherySpeakTimer=null; }
+ if(on && fallbackMs && fallbackMs>0){
+  const tok=++_cherySpeakToken;
+  _cherySpeakTimer=setTimeout(()=>{ if(tok===_cherySpeakToken) setCherySpeaking(false); }, fallbackMs);
+ } else if(!on){
+  _cherySpeakToken++;
+ }
+}
+
+/* v5.2 coada vocala: un singur vorbit la un moment dat, fara suprapuneri */
+let speechChain=Promise.resolve(); let speechPending=0;
+async function speakExact(exact){
+ speechPending++;
+ const run=async()=>{ try{ await _speakOnce(exact); }catch(e){} finally{ speechPending=Math.max(0,speechPending-1); } };
+ const p=speechChain.then(run,run);
+ speechChain=p.catch(()=>{});
+ return p;
+}
+function stopAllSpeech(){
+ speechChain=Promise.resolve(); speechPending=0;
+ try{ speechSynthesis.cancel(); }catch(e){}
+ try{ if(window.__curFishAu){ window.__curFishAu.pause(); window.__curFishAu=null; } }catch(e){}
+ try{ setCherySpeaking(false); }catch(e){}
+}
+function fishErrorText(status,txt){
+ const t=String(txt||'').slice(0,220);
+ if(status===401) return 'Cheia Fish e invalidă sau scurtată (nu copia varianta cu **** din listă). Creează o cheie nouă și copiază-o completă, o singură dată.';
+ if(status===403) return 'Cheia Fish nu are permisiunea Text to Speech. Editează cheia și bifează Text to Speech, apoi repară setarea în CHERY.';
+ if(status===429) return 'Limita gratuită Fish s-a terminat pentru moment. Încearcă mai târziu sau treci temporar pe vocea Browser.';
+ if(status===400) return 'Fish refuză cererea (vocea/modelul).serverDetail';
+ return 'Fish a răspuns cu eroarea '+status+'.serverDetail';
+}
+function unlockAudioOnGesture(){
+ try{
+  const ctx=window.__cheryAudioCtx||(window.__cheryAudioCtx=new (window.AudioContext||window.webkitAudioContext)());
+  if(ctx&&ctx.state==='suspended') ctx.resume();
+ }catch(e){}
+}
+async function _speakOnce(exact){
+ if(!$('autoplay').checked) return;
+ const mode=$('voiceSelect').value;
+ if((mode==='fish'||mode==='fish-custom'||mode==='fish-jarvis'||mode==='fish-sarah')){
+  unlockAudioOnGesture();
+  const rawKey=$('fishKey').value.replace(/[\s"']/g,'');
+  if(rawKey.includes('****')||rawKey.length<20){
+   try{ setStatusAll('Cheia Fish pare scurtată/incompletă. Lipește cheia COMPLETĂ sk-fish-... (varianta cu **** nu merge).'); }catch(e){}
+  } else {
+   const refId=(mode==='fish-custom')?'372cf0c61fb74fd8960f4c73af3c4cae':(mode==='fish-jarvis')?'14129c3e320149449d6bada6862f7338':'933563129e564b19a115bedd57b7406a';
+   try{
+    setStatusAll && setStatusAll('Generez vocea Fish acum…');
+    const r=await fetch('https://api.fish.audio/v1/tts',{method:'POST',
+     headers:{'Authorization':'Bearer '+rawKey,'Content-Type':'application/json','model':'s3-pro-free'},
+     body:JSON.stringify({text:exact,reference_id:refId,format:'mp3'})});
+    if(!r.ok){
+     const et=await r.text().catch(()=> '');
+     const msg=fishErrorText(r.status,et).replace('.serverDetail', et?(' Detalii Fish: '+et.slice(0,160)):'');
+     setStatusAll && setStatusAll('Fish nu a vorbit: '+msg+' Îți spun totuși răspunsul cu vocea Browser.');
+     try{ logActivity && logActivity('voce Fish eroare '+r.status); }catch(e){}
+     throw new Error('fish-'+r.status);
+    }
+    const blob=await r.blob();
+    const _au=new Audio(URL.createObjectURL(blob));
+    const _off=()=>setCherySpeaking(false);
+    _au.addEventListener('play',()=>setCherySpeaking(true));
+    _au.addEventListener('ended',_off); _au.addEventListener('error',_off);
+    window.__curFishAu=_au; await _au.play(); await new Promise((res)=>{ _au.addEventListener('ended',res); _au.addEventListener('error',res); setTimeout(res,30000); }); window.__curFishAu=null;
+    setStatusAll && setStatusAll('Vocea Fish redată.');
+    return;
+   }catch(e){
+    if(e&&e.message&&e.message.startsWith('fish-')){ }
+    else if(e&&e.name==='NotAllowedError'){
+     setStatusAll && setStatusAll('Chrome a blocat sunetul Fish. Apasă din nou „Testează vocea” și permite sunetul paginii. Îți spun răspunsul cu vocea Browser.');
+    } else {
+     setStatusAll && setStatusAll('Nu am putut ajunge la Fish Audio (internet/blocat). Îți spun răspunsul cu vocea Browser.');
+    }
+   }
+  }
+ }
+ try{
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(exact);
+  u.lang='ro-RO';
+  if(mode==='browser-slow'){u.rate=.82;u.pitch=1;}
+  else if(mode==='browser-fast'){u.rate=1.18;u.pitch=1.02;}
+  else if(mode.startsWith('sys-')){
+   const idx=+mode.slice(4); const v=systemVoices[idx];
+   if(v){u.voice=v;u.lang=v.lang;} u.rate=1;u.pitch=1;
+  }else{
+   const vs=speechSynthesis.getVoices();
+   const v=vs.find(x=>x.lang&&x.lang.startsWith('ro'))||vs[0];
+   if(v)u.voice=v; u.rate=1;u.pitch=1;
+  }
+  await new Promise((res)=>{
+   const _rt=(u.rate&&u.rate>0)?u.rate:1;
+   const _est=Math.round(1400+(exact.length*105)/_rt);
+   let _done=false; const _fin=()=>{ if(_done) return; _done=true; try{setCherySpeaking(false);}catch(e){} res(); };
+   u.onstart=function(){ setCherySpeaking(true,_est+2500); };
+   u.onend=_fin; u.onerror=_fin;
+   setCherySpeaking(true,_est+2500);
+   speechSynthesis.speak(u);
+   setTimeout(_fin,_est+4000);
+  });
+ }catch(e){}
+}
+function testVoice(){ say('Test voce. Sunt CHERY, șefule. Vorbesc în română și te ascult.'); }
+function say(s){
+ const exact=cleanExact(s);
+ $('log').innerText=exact+'\n'+$('log').innerText;
+ $('hear').innerText=exact;
+ speakExact(exact);
+}
+
+/* === Descriere corectă + caterincă (doar la poze/ecran) === */
+
+function colorName(r,g,b){
+ const mx=Math.max(r,g,b),mn=Math.min(r,g,b),lum=(r+g+b)/3;
+ if(lum<35) return 'negru';
+ if(lum>225&&mx-mn<28) return 'alb';
+ if(lum>185&&mx-mn<45) return 'crem/alb-deschis';
+ if(r>150&&g>110&&b<95&&Math.abs(r-g)<70) return 'bej/auriu-deschis';
+ if(r>120&&g>70&&b<70) return 'roșu/cărămiziu';
+ if(g>110&&r<120&&b<120) return 'verde';
+ if(b>110&&b>r+18&&b>g+8) return 'albastru';
+ if(r>170&&g>140&&b<110) return 'galben/auriu';
+ if(r>95&&g<75&&b<70) return 'maro';
+ if(r>140&&g>85&&b>60&&r>g+18) return 'tonuri calde de piele';
+ if(Math.abs(r-g)<22&&Math.abs(g-b)<22) return lum>120?'gri deschis':'gri închis';
+ return 'culori mixte';
+}
+function visualStats(imgEl){
+ try{
+  const W=180,H=Math.max(1,Math.round(180*(imgEl.naturalHeight||imgEl.height)/Math.max(1,(imgEl.naturalWidth||imgEl.width))));
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  const x=c.getContext('2d');x.drawImage(imgEl,0,0,W,H);
+  const d=x.getImageData(0,0,W,H).data;
+  const counts={},regions={stanga:{n:0,lum:0},dreapta:{n:0,lum:0},sus:{n:0,lum:0},jos:{n:0,lum:0},centru:{n:0,lum:0}};
+  let sum=0,warm=0,skin=0,satSum=0,totalA=0,dark=0,bright=0,varSum=0;
+  const pixels=[];
+  for(let yy=0;yy<H;yy++){
+   for(let xx=0;xx<W;xx++){
+    const i=(yy*W+xx)*4;
+    const r=d[i],g=d[i+1],b=d[i+2],a=d[i+3];
+    if(a<10)continue;
+    totalA++;
+    const lum=(r+g+b)/3; sum+=lum;
+    const mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx===0?0:(mx-mn)/mx; satSum+=sat;
+    if(lum<70)dark++; if(lum>185)bright++;
+    if(r>110&&r>g+12&&g>b+4)warm++;
+    if(r>110&&g>65&&g<190&&b>45&&b<175&&r>g+15&&g>b-8&&sat>0.18&&sat<0.78)skin++;
+    const name=colorName(r,g,b); counts[name]=(counts[name]||0)+1;
+    pixels.push(lum);
+    const cx=xx/W,cy=yy/H;
+    const add=(reg)=>{reg.n++;reg.lum+=lum;};
+    if(cx<0.45)add(regions.stanga); else add(regions.dreapta);
+    if(cy<0.45)add(regions.sus); else add(regions.jos);
+    if(cx>0.3&&cx<0.7&&cy>0.25&&cy<0.75)add(regions.centru);
+   }
+  }
+  if(!totalA)return null;
+  const avg=sum/totalA, satAvg=satSum/totalA;
+  for(const p of pixels)varSum+=(p-avg)*(p-avg);
+  const sd=Math.sqrt(varSum/totalA);
+  const palette=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,c])=>({name:n,pct:Math.round(c/totalA*100)}));
+  const regAvg=r=>r.n?Math.round(r.lum/r.n):null;
+  // corner (background proxy)
+  const cornerAt=(cx,cy)=>{
+    let sr=0,sg=0,sb=0,n=0;
+    for(let yy=Math.max(0,cy-6);yy<Math.min(H,cy+7);yy++)for(let xx=Math.max(0,cx-6);xx<Math.min(W,cx+7);xx++){
+      const i=(yy*W+xx)*4;sr+=d[i];sg+=d[i+1];sb+=d[i+2];n++;
+    }
+    return n?colorName(Math.round(sr/n),Math.round(sg/n),Math.round(sb/n)):null;
+  };
+  const corners=[cornerAt(8,8),cornerAt(W-9,8),cornerAt(8,H-9),cornerAt(W-9,H-9)];
+  const bgCounts={};corners.forEach(n=>{if(n)bgCounts[n]=(bgCounts[n]||0)+1;});
+  const bg=Object.entries(bgCounts).sort((a,b)=>b[1]-a[1])[0]?.[0]||palette[0]?.name||'necunoscut';
+  return {
+    avg:Math.round(avg), sat:Math.round(satAvg*100),
+    darkPct:Math.round(dark/totalA*100), brightPct:Math.round(bright/totalA*100),
+    warmPct:Math.round(warm/totalA*100), skinPct:Math.round(skin/totalA*100),
+    palette, bg,
+    left:regAvg(regions.stanga),right:regAvg(regions.dreapta),top:regAvg(regions.sus),bottom:regAvg(regions.jos),center:regAvg(regions.centru),
+    contrast:Math.round(sd),
+    colorful:satAvg>0.28, warm:warm/totalA>0.28
+  };
+ }catch(e){return null;}
+}
+
+function spatialPhotoFacts(imgEl,vs){
+ // Grid 3x3: culoarea dominanta per celula + bounding box piele (approx. fata/maini) + zone imbracaminte
+ try{
+  const W=180,H=Math.max(1,Math.round(180*(imgEl.naturalHeight||imgEl.height)/Math.max(1,(imgEl.naturalWidth||imgEl.width))));
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  const x=c.getContext('2d');x.drawImage(imgEl,0,0,W,H);
+  const d=x.getImageData(0,0,W,H).data;
+  const cells=[];
+  const zoneNames=['sus-stânga','sus-centru','sus-dreapta','mijloc-stânga','centru','mijloc-dreapta','jos-stânga','jos-centru','jos-dreapta'];
+  let skin=null,skinN=0,darkTop=0,totalTop=0;
+  for(let gy=0;gy<3;gy++)for(let gx=0;gx<3;gx++){
+   const counts={};let n=0;
+   const x0=Math.floor(gx*W/3),x1=Math.floor((gx+1)*W/3),y0=Math.floor(gy*H/3),y1=Math.floor((gy+1)*H/3);
+   for(let yy=y0;yy<y1;yy++)for(let xx=x0;xx<x1;xx++){
+    const i=(yy*W+xx)*4;const r=d[i],g=d[i+1],b=d[i+2],a=d[i+3];
+    if(a<10)continue;n++;
+    const nm=colorName(r,g,b);counts[nm]=(counts[nm]||0)+1;
+    if(gy===0){totalTop++;if((r+g+b)/3<80)darkTop++;}
+    if(r>110&&g>65&&g<190&&b>45&&b<175&&r>g+15&&g>b-8){
+      skinN++;
+      if(!skin||xx<skin.x0)skin=skin||{x0:xx,x1:xx,y0:yy,y1:yy};
+      if(skin){skin.x0=Math.min(skin.x0,xx);skin.x1=Math.max(skin.x1,xx);skin.y0=Math.min(skin.y0,yy);skin.y1=Math.max(skin.y1,yy);}
+    }
+   }
+   const top=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];
+   cells.push({zone:zoneNames[gy*3+gx],color:top?top[0]:'?',pct:top&&n?Math.round(top[1]/n*100):0});
+  }
+  let skinBox=null;
+  if(skin&&skinN>60){
+   const cx=(skin.x0+skin.x1)/2/W, cy=(skin.y0+skin.y1)/2/H;
+   let pos='în centru';
+   if(cx<0.4)pos='în stânga'; else if(cx>0.6)pos='în dreapta';
+   let vert='pe vertical, în zona de mijloc';
+   if(cy<0.35)vert='sus, în zona feței/capului'; else if(cy>0.65)vert='jos';
+   skinBox={x:Math.round(cx*100),y:Math.round(cy*100),pos:pos,vert:vert,pct:Math.round(skinN/(W*H)*100),w:Math.round((skin.x1-skin.x0+1)/W*100),h:Math.round((skin.y1-skin.y0+1)/H*100)};
+  }
+  const bottomClothes=cells.slice(6).map(c=>c.color);
+  const topMiddle=cells[1];
+  return {cells:cells,skin:skinBox,darkTopPct:totalTop?Math.round(darkTop/totalTop*100):0,bottomClothes:bottomClothes,topMiddle:topMiddle};
+ }catch(e){return null;}
+}
+async function detectFacesInPhoto(imgEl){
+ // Chrome/Edge: Shape Detection API — detecteaza FATA + ochi/gura/nas (landmark-uri) daca browserul suporta
+ try{
+  if(!('FaceDetector' in window)) return null;
+  const fd=new FaceDetector({fastMode:false,maxDetectedFaces:5});
+  const faces=await fd.detect(imgEl);
+  if(!faces||!faces.length) return {found:0};
+  const W=imgEl.naturalWidth||imgEl.width||1,H=imgEl.naturalHeight||imgEl.height||1;
+  return {found:faces.length,faces:faces.map(f=>{
+   const b=f.boundingBox;
+   const lm=(f.landmarks||[]).map(l=>l.type);
+   return {x:Math.round((b.x+b.width/2)/W*100),y:Math.round((b.y+b.height/2)/H*100),w:Math.round(b.width/W*100),h:Math.round(b.height/H*100),parts:lm};
+  })};
+ }catch(e){return null;}
+}
+
+function describePhotoVisual(vs,txt){
+ if(!vs) return txt?('Se citește: „'+txt.slice(0,120)+'”.'):'Nu am putut analiza vizual poza.';
+ const pal=vs.palette.slice(0,3).map(p=>p.name+' (~'+p.pct+'%)').join(', ');
+ const parts=[];
+ parts.push('În poză domină: '+pal+'.');
+ parts.push('Fundalul pare '+vs.bg+(vs.darkPct>45?', foarte întunecat, ca o scenă de noapte / studio':vs.brightPct>35?', luminos, deschis la culoare':'')+'.');
+ // spatial hint, careful wording: lumina comparativ
+ const side=(vs.left!==null&&vs.right!==null)?(vs.right-vs.left):0;
+ if(Math.abs(side)>=22) parts.push((side>0?'Partea dreaptă e mai luminoasă decât stânga.':'Partea stângă e mai luminoasă decât dreapta.'));
+ if(vs.center!==null&&vs.top!==null&&Math.abs(vs.center-vs.top)>=25) parts.push(vs.center>vs.top?'Centrul e mai iluminat decât susul imaginii.':'Susul e mai iluminat decât centrul.');
+ if(vs.skinPct>=4) parts.push('Se văd zone cu tonuri calde tipice de piele (~'+vs.skinPct+'% din poză) — probabil un portret/personaj.');
+ else if(vs.warm>vs.skinPct&&vs.warmPct>=20) parts.push('Tonurile calde sunt puternice (~'+vs.warmPct+'%).');
+ if(vs.contrast>58) parts.push('Contrast mare între zonele luminoase și cele întunecate.');
+ else if(vs.contrast<28) parts.push('Contrast mic, imagine mai uniformă ca lumină.');
+ let fact=parts.join(' ');
+ const okText=looksLikeText((txt||'').replace(/\s+/g,' '));
+ const textFact=okText?(' Text clar în poză: „'+txt.replace(/\s+/g,' ').trim().split(/[.!?]/).filter(x=>x.trim().length>4).slice(0,2).join('. ').slice(0,120)+'”.'):'';
+ if(currentChar==='normal') return fact+textFact;
+ if(currentChar==='rapid') return (vs.skinPct>=4?'Pare portret/personaj pe fundal '+vs.bg+'. ':'')+'Domină: '+vs.palette.slice(0,2).map(p=>p.name).join(' + ')+'.'+textFact;
+ let joke='';
+ if(vs.bg==='negru'||vs.darkPct>45) joke='Fundal negru ca noaptea, șefule — subiectul iese singur în față, ca un DJ pe scenă!';
+ else if(vs.brightPct>35) joke='Haha, lumină de reflectoare, șefule!';
+ else if(vs.colorful) joke='Haha, culori tari, șefule! Parcă poza a băut cafea dublă.';
+ else if(vs.skinPct>=4) joke='Haha, portretul vorbește singur, șefule!';
+ else joke='Am descris ce se vede, șefule — fără să inventez text.';
+ if(currentChar==='sarcastic') return fact+textFact+' Oh, ce surpriză… '+joke;
+ return fact+textFact+' '+joke;
+}
+
+
+
+/* === v4.0 CATERINCA ZeroBot (Iron Man) — opțional, cu tokenul tău; fără token cade pe vederea actuală === */
+function imgToDataURL(imgEl){
+ try{
+  if(imgEl && imgEl.tagName==='CANVAS') return imgEl.toDataURL('image/jpeg',0.85);
+  const srcW=imgEl.naturalWidth||imgEl.width||640, srcH=imgEl.naturalHeight||imgEl.height||480;
+  const scale=Math.min(1,1024/Math.max(srcW,srcH));
+  const cv=document.createElement('canvas'); cv.width=Math.round(srcW*scale); cv.height=Math.round(srcH*scale);
+  cv.getContext('2d').drawImage(imgEl,0,0,cv.width,cv.height);
+  return cv.toDataURL('image/jpeg',0.85);
+ }catch(e){ return null; }
+}
+function caterincaPrompt(){
+ const styleChar={'normal':'Prietenos și scurt, fără jigniri.','rapid':'Foarte scurt, doar esența amuzantă.','sarcastic':'Sarcastic și ironic elegant.'};
+ return 'Ești un asistent stil Iron Man/JARVIS, dar cu simțul umorului românesc, bârfitor și caterincos. '
+  +'Privește imaginea și spune exact ce se vede în ea (persoane, obiecte, loc, acțiune), apoi fă caterincă pe conținutul real. '
+  +'Răspunde în română, în 2-4 fraze scurte. Nu inventa detalii care nu se văd. Nu da raport tehnic. '
+  +'Stil: '+(styleChar[currentChar]||'Bârfitor, ca un comediant de stand-up român.')+' Nu folosi emoji. Nu scrie prefixe de personaj.';
+}
+async function zeroBotCaterinca(imgEl){ return null; /* ZeroBot scos v4.5 */
+ try{
+  const tok=(localStorage.getItem('zeroKey')||'').trim();
+  if(!tok) return null;
+  const dataUrl=imgToDataURL(imgEl);
+  if(!dataUrl) return null;
+  const ctrl=new AbortController(); const to=setTimeout(()=>ctrl.abort(),25000);
+  let r;
+  try{
+   r=await fetch('https://api.zerobot.ai/v1/chat/completions',{
+    method:'POST',signal:ctrl.signal,
+    headers:{'Authorization':'Bearer '+tok,'Content-Type':'application/json'},
+    body:JSON.stringify({
+     assistant_id:'asst_caVzkWqATnkF1O4guon0PfRX',
+     thread_id:'chery-'+Date.now(),
+     messages:[{role:'user',content:[
+      {type:'text',text:caterincaPrompt()},
+      {type:'image_url',image_url:{url:dataUrl}}
+     ]}],
+     max_tokens:220
+    })});
+  }finally{ clearTimeout(to); }
+  if(!r.ok) return null;
+  const j=await r.json();
+  let txt='';
+  try{ txt=j.choices[0].message.content||''; }catch(e){}
+  if(!txt&&typeof j.content==='string') txt=j.content;
+  if(!txt&&j.message) txt=typeof j.message.content==='string'?j.message.content:'';
+  if(Array.isArray(txt)) txt=txt.map(p=>p.text||'').join(' ').trim();
+  txt=String(txt||'').trim().replace(/\s+/g,' ');
+  txt=txt.replace(/^(Iron Man|JARVIS|Asistent|CHERY)\s*[:\-]\s*/i,'');
+  if(txt.length<12) return null;
+  const sents=txt.split(/(?<=[.!?])\s+/).filter(s=>s.trim().length>3).slice(0,4);
+  return sents.join(' ').trim();
+ }catch(e){ return null; }
+}
+
+
+
+async function puterConnect(){ /* scos v4.5 - doar DETR */ }
+
+/* === v4.2 CATERINCA Puter.js — model AI cu vedere, contul Puter al utilizatorului (User-Pays) === */
+async function puterCaterinca(imgEl,ctxLabel){ return null; /* Puter scos v4.5 */
+ try{
+  if(typeof window==='undefined'||!window.puter||!puter.ai||!puter.ai.chat){
+   setStatusAll && setStatusAll('Puter nu s-a încărcat. Verifică internetul, apoi Ctrl+F5.');
+   return null;
+  }
+  const dataUrl=imgToDataURL(imgEl);
+  if(!dataUrl) return null;
+  setStatusAll && setStatusAll('Puter privește poza acum… dacă apare fereastra Puter, conectează-te cu contul tău.');
+  const prompt=caterincaPrompt()+(ctxLabel?(' Context: '+ctxLabel+'. Spune ce se vede \u00een acest cadru exact, ca și cum l-ai vedea acum.'):"");
+  const callPromise=puter.ai.chat(prompt, dataUrl, false, {model:'openai/gpt-4o-mini'});
+  const timeoutPromise=new Promise((_,rej)=>setTimeout(()=>rej(new Error('puter-timeout')),35000));
+  let resp=null;
+  try{
+   resp=await Promise.race([callPromise,timeoutPromise]);
+  }catch(e1){
+   // Rezerva: model implicit Puter (aceeași semnătură corectă)
+   resp=await puter.ai.chat(prompt, dataUrl, false, {});
+  }
+  let txt='';
+  if(resp){
+   if(typeof resp==='string') txt=resp;
+   else if(resp.message&&typeof resp.message.content==='string') txt=resp.message.content;
+   else if(resp.message&&Array.isArray(resp.message.content)) txt=resp.message.content.map(p=>p.text||'').join(' ');
+   else if(typeof resp.text==='string') txt=resp.text;
+   else if(resp.content&&typeof resp.content==='string') txt=resp.content;
+  }
+  txt=String(txt||'').trim().replace(/\s+/g,' ');
+  txt=txt.replace(/^(Iron Man|JARVIS|Asistent|CHERY)\s*[:\-]\s*/i,'');
+  if(txt.length<12) return null;
+  const sents=txt.split(/(?<=[.!?])\s+/).filter(s=>s.trim().length>3).slice(0,4);
+  const clean=sents.join(' ').trim();
+  if(clean){
+   try{ logActivity && logActivity('Poză descrisă cu Puter (contul tău)'); }catch(e){}
+   setStatusAll && setStatusAll('Puter a descris poza.');
+  }
+  return clean||null;
+ }catch(e){
+  try{ setStatusAll && setStatusAll('Puter nu a răspuns. Apasă „Conectează contul Puter”, apoi din nou „Descrie poza”.'); }catch(_e){}
+  return null;
+ }
+}
+
+
+/* === v4.7 CATERINCA Squint (visionapi.dev) — gratuit, fără cont, fără cheie, fără card === */
+function imgToBlob(imgEl){
+ return new Promise((resolve)=>{
+  try{
+   let cv;
+   if(imgEl && imgEl.tagName==='CANVAS'){ cv=imgEl; }
+   else{
+    const W=imgEl.naturalWidth||imgEl.width||640, Hh=imgEl.naturalHeight||imgEl.height||480;
+    const s=Math.min(1,1024/Math.max(W,Hh));
+    cv=document.createElement('canvas'); cv.width=Math.round(W*s); cv.height=Math.round(Hh*s);
+    cv.getContext('2d').drawImage(imgEl,0,0,cv.width,cv.height);
+   }
+   if(cv.toBlob) cv.toBlob(b=>resolve(b),'image/jpeg',0.85);
+   else{
+    const d=cv.toDataURL('image/jpeg',0.85);
+    const bin=atob(d.split(',')[1]); const arr=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+    resolve(new Blob([arr],{type:'image/jpeg'}));
+   }
+  }catch(e){ resolve(null); }
+ });
+}
+async function squintCaterinca(imgEl,ctxLabel){
+ try{
+  const blob=await imgToBlob(imgEl);
+  if(!blob) return null;
+  let prompt=caterincaPrompt();
+  if(ctxLabel) prompt+=' Context: '+ctxLabel+'.';
+  prompt=prompt.slice(0,900);
+  const url='https://visionapi.dev/api/vision/describe?instruction='+encodeURIComponent(prompt);
+  const ctrl=new AbortController(); const to=setTimeout(()=>ctrl.abort(),30000);
+  let r;
+  try{ r=await fetch(url,{method:'POST',signal:ctrl.signal,headers:{'Content-Type':'image/jpeg'},body:blob}); }
+  finally{ clearTimeout(to); }
+  if(!r.ok) return null;
+  const j=await r.json();
+  let txt=String((j&&j.text)||'').trim().replace(/\s+/g,' ');
+  txt=txt.replace(/^(Iron Man|JARVIS|Asistent|CHERY)\s*[:\-]\s*/i,'');
+  if(txt.length<12) return null;
+  const sents=txt.split(/(?<=[.!?])\s+/).filter(s=>s.trim().length>3).slice(0,4);
+  return sents.join(' ').trim()||null;
+ }catch(e){ return null; }
+}
+
+async function describePhotoRich(imgEl,vs,txt){
+ // v3.5: ÎNTÂI vede efectiv poza (model de detecție obiecte), abia apoi face caterincă pe ce a văzut.
+ setStatusAll && setStatusAll('Mă uit efectiv în poză… (prima dată se încarcă modelul de vedere, durează puțin)');
+ setTimeout(()=>{ try{ /* doar mesaj temporar, nu oprește nimic */ }catch(e){} },0);
+   setStatusAll && setStatusAll('Modelul gratuit Squint (fără cont) privește poza acum…');
+ try{ const _sq=await squintCaterinca(imgEl,'aceasta este o poză încărcată de utilizator'); if(_sq) return _sq; }catch(e){}
+ let dets=await detectObjects(imgEl);
+ try{
+  const _fi=await detectFacesInPhoto(imgEl);
+  const _nf=(_fi&&_fi.found)|0;
+  if(_nf>0 && dets){
+   const _hasPerson=dets.some(d=>d.label==='person');
+   if(!_hasPerson){
+    for(let _i=0;_i<_nf;_i++) dets.unshift({label:'person',score:0.99,box:{xmin:0,ymin:0,xmax:10,ymax:10}});
+   }
+  }
+ }catch(e){}
+ if(dets&&dets.length){
+  return visionJoke(dets,imgEl,vs);
+ }
+ // Fallback (model indisponibil): clasificare pe zone/fată, tot doar caterincă, fără raport tehnic.
+ const sp=spatialPhotoFacts(imgEl,vs);
+ let faceInfo=null;
+ try{faceInfo=await detectFacesInPhoto(imgEl);}catch(e){}
+ const hasFace=!!(faceInfo&&faceInfo.found>0);
+ const skin=sp&&sp.skin?sp.skin:null;
+ const isPerson=hasFace||(!!skin&&skin.w<=62&&skin.h<=68&&skin.y<62);
+ const isPlateLike=!hasFace&&!!skin&&(skin.w>62||skin.h<18)&&skin.y>=35;
+ const dark=(vs&&(vs.bg==='negru'||vs.darkPct>45));
+ const bright=(vs&&vs.brightPct>35);
+ const colorful=(vs&&vs.colorful);
+ let joke='';
+ if(isPerson) joke='Haha, personajul stă acolo ca DJ-ul la pupitru, șefule — poza se uită singură la tine!';
+ else if(isPlateLike) joke='Haha, farfuria asta arată mai bine decât mine, șefule — poftă bună, vedetă culinară!';
+ else if(dark) joke='Fundal negru ca noaptea, șefule — subiectul iese singur în față, ca sub reflector!';
+ else if(bright) joke='Haha, lumină de reflectoare, șefule — parcă ești în vitrină!';
+ else if(colorful) joke='Haha, culori tari, șefule! Parcă poza a băut cafea dublă.';
+ else joke='Haha, bună poză, șefule — poza vorbește singură!';
+ if(currentChar==='normal') return joke;
+ if(currentChar==='rapid') return joke.split('—')[0].trim().replace(/!$/,'')+'.';
+ if(currentChar==='sarcastic') return 'Oh, ce surpriză… '+joke;
+ return joke;
+}
+
+/* === v3.5 VEDERE REALĂ: model local în browser (Transformers.js + DETR) — gratuit, fără cheie === */
+const RO_LABELS={
+ 'person':'un om/personaj','bicycle':'o bicicletă','car':'o mașină','motorcycle':'o motocicletă','airplane':'un avion','bus':'un autobuz','train':'un tren','truck':'un camion','boat':'o barcă',
+ 'traffic light':'un semafor','fire hydrant':'un hidrant','stop sign':'un semn de oprire','parking meter':'un parcometru','bench':'o bancă',
+ 'bird':'o pasăre','cat':'o pisică','dog':'un câine','horse':'un cal','sheep':'o oaie','cow':'o vacă','elephant':'un elefant','bear':'un urs','zebra':'o zebră','giraffe':'o girafă',
+ 'backpack':'un rucsac','umbrella':'o umbrelă','handbag':'o geantă de mână','tie':'o cravată','suitcase':'o valiză',
+ 'frisbee':'un disc frisbee','skis':'schiuri','snowboard':'o placă de snowboard','sports ball':'o minge de sport','kite':'un zmeu','baseball bat':'o bâtă de baseball','baseball glove':'o mănușă de baseball','skateboard':'un skateboard','surfboard':'o placă de surf','tennis racket':'o rachetă de tenis',
+ 'bottle':'o sticlă','wine glass':'un pahar de vin','cup':'o ceașcă/pahar','fork':'o furculiță','knife':'un cuțit','spoon':'o lingură','bowl':'un bol/farfurie',
+ 'banana':'o banană','apple':'un măr','sandwich':'un sandwich','orange':'o portocală','broccoli':'broccoli','carrot':'un morcov','hot dog':'un hot-dog','pizza':'o pizza','donut':'o gogoașă','cake':'un tort/prăjitură',
+ 'chair':'un scaun','couch':'o canapea','potted plant':'o plantă în ghiveci','bed':'un pat','dining table':'o masă cu mâncare','toilet':'un WC',
+ 'tv':'un televizor','laptop':'un laptop','mouse':'un mouse de calculator','remote':'o telecomandă','keyboard':'o tastatură','cell phone':'un telefon mobil',
+ 'microwave':'un cuptor cu microunde','oven':'un cuptor','toaster':'un prăjitor de pâine','sink':'o chiuvetă','refrigerator':'un frigider',
+ 'book':'o carte','clock':'un ceas','vase':'o vază','scissors':'o foarfecă','teddy bear':'un ursuleț de pluș','hair drier':'un uscător de păr','toothbrush':'o periuță de dinți'
+};
+const FOOD_LABELS=['banana','apple','sandwich','orange','broccoli','carrot','hot dog','pizza','donut','cake','bowl','dining table'];
+const ANIMAL_LABELS=['bird','cat','dog','horse','sheep','cow','elephant','bear','zebra','giraffe'];
+const VEHICLE_LABELS=['bicycle','car','motorcycle','airplane','bus','train','truck','boat'];
+let _visionDetector=null,_visionLoading=null,_visionFailed=false;
+async function loadVision(){
+ if(_visionDetector) return _visionDetector;
+ if(_visionFailed) return null;
+ if(_visionLoading) return _visionLoading;
+ _visionLoading=(async()=>{
+  try{
+   setStatusAll && setStatusAll('Văd poza acum: încarc modelul de vedere prima oară (se descarcă o dată, apoi merge din cache)…');
+   const mod=await import('https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2');
+   if(mod&&mod.env){ mod.env.allowLocalModels=false; }
+   const pipe=mod.pipeline;
+   _visionDetector=await pipe('object-detection','Xenova/detr-resnet-50');
+   return _visionDetector;
+  }catch(e){
+   _visionFailed=true;
+   return null;
+  }
+ })();
+ return _visionLoading;
+}
+async function detectObjects(imgEl){
+ const det=_visionDetector||await loadVision();
+ if(!det) return null;
+ try{
+  const out=await det(imgEl);
+  if(!Array.isArray(out)) return [];
+  return out.filter(o=>o&&o.label&&(+o.score||0)>=0.32).map(o=>({
+   label:String(o.label), score:+o.score||0,
+   box:o.box||null
+  })).sort((a,b)=>b.score-a.score);
+ }catch(e){ return null; }
+}
+function roObj(label){return RO_LABELS[label]||('un/'+label);}
+function detPos(d,W,H){
+ try{
+  if(!d.box) return '';
+  const cx=((d.box.xmin+d.box.xmax)/2)/Math.max(1,W)*100;
+  const cy=((d.box.ymin+d.box.ymax)/2)/Math.max(1,H)*100;
+  let horiz=cx<38?'în stânga':cx>62?'în dreapta':'în centru';
+  let vert=cy<38?'sus':cy>64?'jos':'la mijloc';
+  return horiz+' '+vert;
+ }catch(e){return '';}
+}
+function listDetections(dets,imgEl){
+ if(!dets||!dets.length) return '';
+ const W=(imgEl&&(imgEl.naturalWidth||imgEl.width))||1000;
+ const H=(imgEl&&(imgEl.naturalHeight||imgEl.height))||1000;
+ const seen={};const parts=[];
+ for(const d of dets){
+  const key=d.label;
+  seen[key]=(seen[key]||0)+1;
+  if(seen[key]===1) parts.push(roObj(d.label)+(detPos(d,W,H)?' '+detPos(d,W,H):''));
+  if(parts.length>=4) break;
+ }
+ return parts.join(', ');
+}
+function detAreaPct(d,W,H){
+ try{
+  if(!d.box) return 0;
+  const w=Math.max(0,(+d.box.xmax||0)-(+d.box.xmin||0));
+  const hh=Math.max(0,(+d.box.ymax||0)-(+d.box.ymin||0));
+  return Math.round(w*hh/Math.max(1,W*H)*1000)/10;
+ }catch(e){return 0;}
+}
+function visionJoke(dets,imgEl,vs){
+ const W=(imgEl&&(imgEl.naturalWidth||imgEl.width))||1000;
+ const H=(imgEl&&(imgEl.naturalHeight||imgEl.height))||1000;
+ const personDets=dets.filter(d=>d.label==='person');
+ const personCount=personDets.length;
+ const maxPersonArea=personDets.reduce((m,d)=>Math.max(m,detAreaPct(d,W,H)),0);
+ // Mâncare reală = etichete alimentare cu zonă suficientă. Bolul mic (ex. jog wheel de DJ) NU câștigă în fața persoanelor.
+ const foodDets=dets.filter(d=>FOOD_LABELS.includes(d.label));
+ const strongFood=foodDets.filter(d=>{
+   const a=detAreaPct(d,W,H);
+   if(personCount>0){
+     if(d.label==='bowl'||d.label==='dining table') return a>=18;
+     if(d.label==='cup'||d.label==='wine glass') return a>=10;
+     return a>=8;
+   }
+   return a>=3 || (+d.score||0)>=0.45;
+ });
+ const firstFood=(strongFood[0]||{}).label||null;
+ const othersAfterPerson=dets.filter(d=>d.label!=='person' && !foodDets.includes(d)).slice(0,2).map(d=>roObj(d.label)).join(' și ');
+ let joke='';
+ if(personCount>=2){
+  joke='Haha, am văzut '+personCount+' persoane în poză, șefule — afiș de concert, nu fotografie de familie! Parașuta de respect pentru duo-ul de pe scenă'+(othersAfterPerson?(' și '+othersAfterPerson):'')+'!';
+ } else if(personCount===1){
+  const others=dets.filter(d=>d.label!=='person').slice(0,2).map(d=>roObj(d.label)).filter(x=>!(firstFood&&x===roObj(firstFood))).join(' și ');
+  joke='Haha, am văzut 1 persoană în poză, șefule'+(others?(' cu '+others+' pe lângă el'):'')+' — poziție de vedetă, ca DJ-ul la pupitru!';
+ } else if(firstFood){
+  joke='Haha, am văzut '+roObj(firstFood)+' în poză, șefule — poza asta miroase a poftă bună!';
+ } else {
+  const firstAnimal=(ANIMAL_LABELS.find(l=>dets.some(d=>d.label===l))||null);
+  const firstVehicle=(VEHICLE_LABELS.find(l=>dets.some(d=>d.label===l))||null);
+  if(firstAnimal){
+   joke='Haha, am văzut '+roObj(firstAnimal)+' în poză, șefule — vedeta necuvântătoare a furat scena!';
+  } else if(firstVehicle){
+   joke='Haha, am văzut '+roObj(firstVehicle)+' în poză, șefule — poza are motor, nu glumă!';
+  } else if(dets.length){
+   joke='Haha, am văzut în poză: '+listDetections(dets,imgEl)+', șefule — detaliu de paparazzo, nu de robot!';
+  } else if(vs&&(vs.bg==='negru'||vs.darkPct>45)){
+   joke='Haha, mai mult întuneric decât imagine aici, șefule — subiectul se joacă de-a v-ați ascunselea!';
+  } else {
+   joke='Haha, am analizat poza, șefule — obiecte clare nu am găsit, dar poza are farmecul ei!';
+  }
+ }
+ if(currentChar==='normal') return joke;
+ if(currentChar==='rapid') return joke.split('—')[0].trim().replace(/!$/,'')+'.';
+ if(currentChar==='sarcastic') return 'Oh, ce surpriză… '+joke;
+ return joke;
+}
+
+function describeFromOCR(txt,st,src){
+ const clean=(txt||'').trim();
+ const okText=looksLikeText(clean);
+ const first=okText?clean.split(/[.!?]/).map(x=>x.trim()).filter(x=>x.length>4):[];
+ let fact='';
+ if(first.length) fact='Se vede text clar: „'+first.slice(0,2).join('. ').slice(0,140)+'”.';
+ else if(src==='poză') fact='În poză nu se citește text clar.';
+ else fact='Pe ecran nu se citește text clar.';
+ if(currentChar==='normal') return fact;
+ if(currentChar==='rapid') return first.length?('Text: '+first[0].slice(0,100)):fact;
+ let joke='';
+ if(st&&st.dark) joke='Fundalul e negru ca noaptea, șefule — subiectul iese singur în față, ca un DJ pe scenă!';
+ else if(st&&st.bright) joke='Haha, lumină de reflectoare, șefule!';
+ else if(st&&st.colorful) joke='Haha, culori tari, șefule!';
+ else if(src==='poză') joke='Haha, bună poză, șefule! Portretul vorbește singur.';
+ else joke='M-am uitat bine, șefule.';
+ if(currentChar==='sarcastic') return fact+' Oh, ce surpriză… '+joke;
+ return fact+' '+joke;
+}
+
+let sceneSource='screen';
+async function startCam(){
+ try{
+  sceneSource='camera';
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
+  $('preview').srcObject=stream;$('screenWrap').style.display='block';$('preview').style.display='block';
+  logActivity('cameră','ai pornit camera');say('Camera a pornit.');
+  return await waitVideoReady(6000);
+ }catch(e){say('Camera nu a putut fi pornită.');return false;}
+}
+async function startScreen(){
+ try{
+  sceneSource='screen';
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getDisplayMedia({video:true});
+  $('preview').srcObject=stream;$('screenWrap').style.display='block';$('preview').style.display='block';
+  logActivity('ecran','ai partajat ecranul');say('Ecran: ecranul este partajat.');
+  return await waitVideoReady(6000);
+ }catch(e){say('Ecranul nu a fost partajat.');return false;}
+}
+async function ensureScene(){
+ if(videoReadyNow()) return true;
+ if(sceneSource==='camera'){
+  setStatusAll('Nu văd camera încă. O pornesc acum…');
+  return await startCam();
+ }
+ return await ensureScreen();
+}
+
+/* === v4.6 ON/OFF: cameră, ecran, auto-scan, ROI-scan — tu oprești când vrei === */
+function _setTgl(id,on,label){
+ try{ const el=document.getElementById(id); if(!el) return;
+  el.classList.toggle('on',!!on);
+  el.innerHTML=on?('● '+label+': ON<small>apasă pentru OFF</small>'):('○ '+label+': OFF<small>apasă pentru ON</small>');
+ }catch(e){}
+}
+function syncToggles(){
+ const camOn=!!(typeof stream!=='undefined'&&stream&&sceneSource==='camera');
+ const scrOn=!!(typeof stream!=='undefined'&&stream&&sceneSource==='screen');
+ _setTgl('tglCam',camOn,'CAMERĂ');
+ _setTgl('tglScreen',scrOn,'ECRAN SHARE');
+ const autoOn=(typeof descState!=='undefined'&&(descState.camera.on||descState.screen.on));
+ _setTgl('tglAuto',autoOn,'SCANARE AUTO');
+ const roiOn=(typeof descState!=='undefined'&&descState.zone.on);
+ _setTgl('tglRoi',roiOn,'SCANARE ZONĂ');
+}
+async function toggleCam(){
+ if(typeof stream!=='undefined'&&stream&&sceneSource==='camera'){ stopScene(); return; }
+ const ok=await startCam(); syncToggles();
+ if(ok) setTimeout(syncToggles,400);
+}
+async function toggleScreen(){
+ if(typeof stream!=='undefined'&&stream&&sceneSource==='screen'){ stopScene(); return; }
+ const ok=await startScreen(); syncToggles();
+ if(ok) setTimeout(syncToggles,400);
+}
+function toggleAuto(){
+ const kind=(typeof sceneSource!=='undefined'&&sceneSource==='camera')?'camera':'screen';
+ if(descState[kind]&&descState[kind].on){ setDesc(kind,false); } else { startAuto(); }
+ setTimeout(syncToggles,200);
+}
+function toggleRoi(){
+ if(descState.zone&&descState.zone.on){ stopRoiScan(); } else { startRoiScan(); }
+ setTimeout(syncToggles,200);
+}
+
+/* === v5.2 DESCRIERE pe rubrici: fiecare cu ON/OFF + interval propriu (10/30/60s) ===
+   Un singur programator verifica in fiecare secunda ce e datorat.
+   Daca CHERY deja descrie/vorbeste/citeste zona, sarim peste -> nu se citesc una peste alta. */
+const descState={
+ camera:{on:false,ms:60000,next:0,label:'CAMERĂ'},
+ screen:{on:false,ms:60000,next:0,label:'ECRAN SHARE'},
+ zone:{on:false,ms:10000,next:0,label:'ZONĂ SELECTATĂ'}
+};
+function descInterval(kind){
+ try{ const v=parseInt(localStorage.getItem('cheryDescInt_'+kind)||'',10); if([10000,30000,60000].includes(v)) return v; }catch(e){}
+ return descState[kind].ms;
+}
+function descDue(r,now){ return !!(r&&r.on&&now>=r.next); }
+function setDesc(kind,on,announce=true){
+ const r=descState[kind]; if(!r) return;
+ r.ms=descInterval(kind); r.on=!!on; r.next=on?Date.now()+600:0;
+ const st={camera:'descCamState',screen:'descScreenState',zone:'descZoneState'}[kind];
+ try{ const el=document.getElementById(st); if(el) el.innerText=on?('Descriere '+r.label+': PORNITĂ, la fiecare '+(r.ms/1000)+' secunde.'):'Descriere '+r.label+': oprită.'; }catch(e){}
+ if(announce){ try{ setStatusAll(on?('Descrierea automată '+r.label+' pornită, la fiecare '+(r.ms/1000)+' secunde.'):('Descrierea automată '+r.label+' oprită.')); }catch(e){} }
+ syncDescButtons();
+}
+function setDescInterval(kind,ms){
+ const r=descState[kind]; if(!r) return;
+ r.ms=ms; try{ localStorage.setItem('cheryDescInt_'+kind,String(ms)); }catch(e){}
+ if(r.on) r.next=Date.now()+ms;
+ const st={camera:'descCamState',screen:'descScreenState',zone:'descZoneState'}[kind];
+ try{ const el=document.getElementById(st); if(el&&r.on) el.innerText='Descriere '+r.label+': PORNITĂ, la fiecare '+(ms/1000)+' secunde.'; }catch(e){}
+}
+function syncDescButtons(){
+ const map=[['descCamBtn','camera'],['descScreenBtn','screen'],['descZoneBtn','zone']];
+ for(const [id,kind] of map){
+  try{ const el=document.getElementById(id); if(!el) continue;
+   const on=descState[kind].on;
+   el.classList.toggle('on',on);
+   el.innerHTML=on?('● DESCRIERE '+descState[kind].label+': ON<small>apasă pentru OFF</small>'):('○ DESCRIERE '+descState[kind].label+': OFF<small>apasă pentru ON</small>');
+  }catch(e){}
+ }
+ try{ const a=document.getElementById('autoState'); if(a) a.innerText=(descState.camera.on||descState.screen.on)?'Descriere automată pornită (vezi rubricile de mai sus).':'Auto: oprit.'; }catch(e){}
+}
+
+/* === v5.3 RĂSPUNS VOCAL CHAT ON/OFF (separat de citirea zonei) === */
+let roiVoiceOn=true;
+try{ const _rv=localStorage.getItem('cheryRoiVoice'); if(_rv==='0') roiVoiceOn=false; else if(_rv==='1') roiVoiceOn=true; }catch(e){}
+function syncRoiVoice(){
+ try{
+  const el=document.getElementById('tglRoiVoice');
+  if(el){ el.classList.toggle('on',roiVoiceOn); el.innerHTML=roiVoiceOn?('● RĂSPUNS VOCAL CHAT: ON<small>apasă pentru OFF — citește zona fără să vorbească</small>'):('○ RĂSPUNS VOCAL CHAT: OFF<small>citește zona și scrie în rezultate, fără glas</small>'); }
+  const cb=document.getElementById('roiAutoReply'); if(cb) cb.checked=roiVoiceOn;
+ }catch(e){}
+}
+function toggleRoiVoice(){
+ roiVoiceOn=!roiVoiceOn;
+ try{ localStorage.setItem('cheryRoiVoice',roiVoiceOn?'1':'0'); }catch(e){}
+ syncRoiVoice();
+ try{ setStatusAll(roiVoiceOn?'Răspunsul vocal la chat este PORNIT. CHERY va răspunde cu glas la mesajele citite din zonă.':'Răspunsul vocal la chat este OPRIT. Zona citește mai departe și scrie mesajele în rezultate/chat, fără să vorbească.'); }catch(e){}
+}
+function toggleDesc(kind){ setDesc(kind,!descState[kind].on); }
+function stopAllDescriptions(silent){
+ setDesc('camera',false,false); setDesc('screen',false,false); setDesc('zone',false,false);
+ stopAllSpeech();
+ try{ setStatusAll('Descrierea automată este OPRITĂ la toate rubricile. Camera/ecranul rămân pornite dacă erau pornite — pornești descrierea din nou, pe rubrică.'); }catch(e){}
+ if(!silent) say('Am oprit descrierea automată la toate.');
+ syncDescButtons(); if(typeof syncToggles==='function') syncToggles();
+}
+async function descTick(){
+ const now=Date.now();
+ const talking=(typeof speechPending!=='undefined'&&speechPending>0)||(typeof busy!=='undefined'&&busy)||(typeof roiBusy!=='undefined'&&roiBusy);
+ for(const kind of ['camera','screen','zone']){
+  const r=descState[kind];
+  if(!descDue(r,now)) continue;
+  if(talking){ r.next=now+3000; return; }
+  if(kind==='zone'){
+   if(typeof videoReadyNow==='function'&&!videoReadyNow()){ r.next=now+r.ms; continue; }
+   r.next=now+r.ms;
+   try{ await scanROIOnce(); }catch(e){}
+   return;
+  }
+  // camera / screen: scena trebuie sa corespunda rubricii
+  const wantSrc=kind;
+  if(typeof sceneSource!=='undefined'&&sceneSource!==wantSrc){ r.next=now+r.ms; continue; }
+  if(typeof videoReadyNow==='function'&&!videoReadyNow()){ r.next=now+r.ms; continue; }
+  r.next=now+r.ms;
+  try{ await analyzeNow(1); }catch(e){}
+  return;
+ }
+}
+function initDescIntervals(){
+ for(const kind of ['camera','screen','zone']){
+  descState[kind].ms=descInterval(kind);
+  const selId={camera:'camInt',screen:'scrInt',zone:'roiInt'}[kind];
+  try{ const s=document.getElementById(selId); if(s) s.value=String(descState[kind].ms); }catch(e){}
+  const stId={camera:'descCamState',screen:'descScreenState',zone:'descZoneState'}[kind];
+  try{ const el=document.getElementById(stId); if(el) el.innerText='Descriere '+descState[kind].label+': oprită.'; }catch(e){}
+ }
+ syncDescButtons();
+}
+try{ setInterval(()=>{ descTick().catch(()=>{}); },1000); }catch(e){}
+
+function stopScene(){
+ try{ if(typeof stopAuto==='function') stopAuto(); }catch(e){}
+ try{ if(typeof stopRoiScan==='function') stopRoiScan(); }catch(e){}
+ try{ stopAllDescriptions(true); }catch(e){}
+ try{ if(stream){ stream.getTracks().forEach(t=>t.stop()); stream=null; } }catch(e){}
+ try{
+  const v=$('preview');
+  if(v){ v.pause && v.pause(); v.srcObject=null; v.style.display='none'; }
+  const w=$('screenWrap'); if(w) w.style.display='none';
+ }catch(e){}
+ try{ setStatusAll('Camera/ecranul și scanarea sunt OPRITE. Pornești tu când vrei, cu butoanele ON/OFF.'); }catch(e){}
+ try{ logActivity && logActivity('cameră/ecran','ai oprit tot (cameră+scanare)'); }catch(e){}
+ syncToggles();
+ say('Totul este oprit.');
+}
+try{ setInterval(syncToggles,1000); }catch(e){}
+try{ initDescIntervals(); }catch(e){}
+try{ syncRoiVoice(); }catch(e){}
+function grabFrame(){
+ const v=$('preview'); if(!v.videoWidth)throw new Error('Fără cadru video încă');
+ const c=$('grab');
+ const maxW=1280, scale=Math.min(1,maxW/v.videoWidth);
+ c.width=Math.round(v.videoWidth*scale); c.height=Math.round(v.videoHeight*scale);
+ c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+ return c;
+}
+function setStatusAll(msg){
+ $('hear').innerText=msg;
+ const ss=$('screenStatus'); if(ss)ss.innerText=msg;
+ const ps=$('photoStatus'); if(ps)ps.innerText=msg;
+}
+function videoReadyNow(){
+ const v=$('preview');
+ return !!(v.videoWidth&&v.videoHeight&&v.readyState>=2);
+}
+function waitVideoReady(ms){
+ return new Promise((resolve)=>{
+  const v=$('preview'); const t0=Date.now();
+  const chk=()=>{
+   if(videoReadyNow()){resolve(true);return;}
+   if(Date.now()-t0>ms){resolve(false);return;}
+   setTimeout(chk,200);
+  };
+  try{ v.play && v.play().catch(()=>{}); }catch(e){}
+  chk();
+ });
+}
+async function ensureScreen(){
+ const v=$('preview');
+ if(videoReadyNow()) return true;
+ setStatusAll('Nu văd încă ecranul. Deschid selectorul de partajare — alege fereastra cu TikTok/Chrome.');
+ try{
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getDisplayMedia({video:true});
+  v.srcObject=stream;
+  const w=$('screenWrap'); if(w)w.style.display='block';
+  v.style.display='block';
+  const ok=await waitVideoReady(6000);
+  return ok;
+ }catch(e){
+  setStatusAll('Nu am primit ecranul partajat ('+((e&&e.name)||e)+'). Apasă tu butonul „Partajează ecranul”, alege fereastra, apoi spune din nou „ce vezi pe ecran”.');
+  return false;
+ }
+}
+function looksLikeText(txt){
+ if(!txt) return false;
+ const words=txt.split(/\s+/).filter(w=>/[a-zA-ZăâîșşţțĂÂÎȘŞŢȚ]/.test(w));
+ if(words.length<3) return false;
+ const letters=txt.replace(/[^a-zA-ZăâîșşţțĂÂÎȘŞŢȚ]/g,'');
+ if(letters.length<12) return false;
+ const vowels=(letters.match(/[aeiouyăâîAEIOUYĂÂÎ]/g)||[]).length;
+ const vowelRatio=vowels/letters.length;
+ const avgLen=letters.length/words.length;
+ const junk=txt.split('').filter(c=>!/[a-zA-ZăâîșşţțĂÂÎȘŞŢȚ0-9 ,.!?:;\-'"()]/.test(c)).length/txt.length;
+ // Gibberish (ex: "| la - ) N | 4 e AR ZA oll ia") has low vowel ratio / tiny avg word / lots of symbols.
+ return vowelRatio>=0.25 && vowelRatio<=0.72 && avgLen>=2.2 && junk<0.18;
+}
+function preprocessForOCR(imgUrl){
+ return new Promise((resolve)=>{
+  const img=new Image();
+  img.onload=()=>{
+   try{
+    const scale=Math.max(1,Math.min(3,1800/Math.max(img.width,1)));
+    const c=document.createElement('canvas');
+    c.width=Math.round(img.width*scale); c.height=Math.round(img.height*scale);
+    const x=c.getContext('2d');
+    x.fillStyle='#ffffff'; x.fillRect(0,0,c.width,c.height);
+    x.drawImage(img,0,0,c.width,c.height);
+    const d=x.getImageData(0,0,c.width,c.height);
+    for(let i=0;i<d.data.length;i+=4){
+      let g=0.299*d.data[i]+0.587*d.data[i+1]+0.114*d.data[i+2];
+      g=g<150?0:255;
+      d.data[i]=d.data[i+1]=d.data[i+2]=g;
+    }
+    x.putImageData(d,0,0);
+    resolve(c.toDataURL());
+   }catch(e){ resolve(imgUrl); }
+  };
+  img.onerror=()=>resolve(imgUrl);
+  img.src=imgUrl;
+ });
+}
+
+let selectedPhotoDataUrl='';
+function withTimeout(promise,ms){
+ return Promise.race([promise,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+}
+async function ocr(source){
+ if(!window.Tesseract) return '';
+ // PASS 1 (rapid): o singură trecere, direct pe sursă (fișier/dataURL)
+ try{
+  const r=await withTimeout(Tesseract.recognize(source,'ron+eng',{tessedit_pageseg_mode:'6'}),30000);
+  const t=(r.data.text||'').replace(/\s+/g,' ').trim();
+  if(looksLikeText(t)) return t;
+ }catch(e){}
+ // PASS 2 (doar dacă prima nu a dat text clar): engleză
+ try{
+  const r=await withTimeout(Tesseract.recognize(source,'eng',{tessedit_pageseg_mode:'6'}),25000);
+  const t=(r.data.text||'').replace(/\s+/g,' ').trim();
+  if(looksLikeText(t)) return t;
+ }catch(e){}
+ return '';
+}
+function photoStatus(msg){const el=$('photoStatus');if(el)el.innerText=msg;}
+
+function statsOf(cnv){
+ try{
+  const x=cnv.getContext('2d'),d=x.getImageData(0,0,cnv.width,cnv.height).data;
+  let sum=0;const col=new Set();
+  for(let i=0;i<d.length;i+=80){sum+=(d[i]+d[i+1]+d[i+2])/3;col.add([d[i]>>5,d[i+1]>>5,d[i+2]>>5].join(','));}
+  const a=sum/(d.length/80);
+  return {dark:a<70,bright:a>185,colorful:col.size>22};
+ }catch(e){return null;}
+}
+function pushResult(src,txt){ try{logActivity(src,txt);}catch(e){}
+ results.unshift({time:new Date().toLocaleTimeString('ro-RO'),src,txt});
+ $('results').innerHTML=results.map((r,i)=>`<div class="item"><b>#${results.length-i} ${r.time} — ${r.src}</b><br>${r.txt}</div>`).join('');
+}
+
+async function analyzeNow(kind){
+ if(busy){
+  const msg='CHERY lucrează deja la o analiză. Așteaptă câteva secunde și repetă.';
+  setStatusAll(msg);
+  return;
+ }
+ busy=true;
+ try{
+  let txt='',src='ecran',st=null;
+  if(kind===1){
+   src=(sceneSource==='camera')?'cameră':'ecran';
+   setStatusAll('Mă uit acum…');
+   const ready=videoReadyNow() ? true : await ensureScene();
+   if(!ready){
+    const msg=(sceneSource==='camera')
+     ?'Nu văd camera: nu a pornit. Apasă „Pornește camera”, permite accesul, apoi spune „ce vezi la cameră”.'
+     :'Nu văd ecranul: partajarea nu a pornit. Apasă „Partajează ecranul”, alege fereastra cu TikTok, apoi spune „ce vezi pe ecran”.';
+    pushResult(src,msg);
+    say(msg);
+    return;
+   }
+   setStatusAll(sceneSource==='camera'?'Văd camera. Privesc cadrul și fac caterincă…':'Văd ecranul partajat. Privesc cadrul și fac caterincă…');
+   const c=grabFrame(); st=statsOf(c);
+   txt='';
+   const reply=(typeof describeSceneVision==='function')?await describeSceneVision(c,txt):describeFromOCR(txt,st,src);
+   pushResult(src,reply);
+   setStatusAll(reply);
+   say(reply);
+   if(window.confetti)confetti({particleCount:50,spread:55,origin:{y:.6}});
+   return;
+  }
+  // kind===0 : poză
+  src='poză';
+  const f=$('photo').files && $('photo').files[0];
+  const dataUrl=selectedPhotoDataUrl||$('photoPrev').src||'';
+  if(!f && !dataUrl){
+   const msg='Nu e nicio poză încărcată. Alege mai întâi o poză, apoi apasă „Descrie poza” sau spune „descrie poza”.';
+   pushResult(src,msg); setStatusAll(msg); say(msg); return;
+  }
+  setStatusAll('Am poza. O descriu vizual acum (culori, fundal, lumină), apoi verific textul dacă există…');
+  let vs=null;
+  try{
+   const img=$('photoPrev');
+   if(img && img.naturalWidth) vs=visualStats(img);
+   if(!vs && img && img.naturalWidth){
+    const c=document.createElement('canvas');
+    c.width=200;c.height=Math.max(1,Math.round(200*img.naturalHeight/img.naturalWidth));
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    st=statsOf(c);
+   }
+  }catch(e){}
+  txt=await ocr(f||dataUrl);
+  if(!txt && f) txt=await ocr(dataUrl);
+  let reply;
+  try{ reply=await describePhotoRich($('photoPrev'),vs,txt); }
+  catch(e){ reply=vs?describePhotoVisual(vs,txt):describeFromOCR(txt,st,src); }
+  pushResult(src,reply);
+  setStatusAll(reply);
+  say(reply);
+  if(window.confetti)confetti({particleCount:60,spread:60,origin:{y:.6}});
+ }catch(e){
+  const msg=(kind===0)
+   ? 'Nu am putut citi poza (eroare: '+((e&&e.message)||e)+'). Încearcă altă poză sau un JPG mai mic.'
+   : 'Nu am putut citi ecranul (eroare: '+((e&&e.message)||e)+'). Verifică partajarea ecranului și încearcă din nou „ce vezi pe ecran”.';
+  pushResult(kind===0?'poză':'cameră/ecran',msg);
+  setStatusAll(msg);
+  say(msg);
+ }finally{
+  busy=false;
+ }
+}
+
+function startAuto(){
+ // compatibilitate: butonul vechi ON/OFF AUTO porneste/opreste descrierea pe sursa curenta
+ const kind=(typeof sceneSource!=='undefined'&&sceneSource==='camera')?'camera':'screen';
+ const shared=window.__sharedDescMs||descInterval(kind);
+ const selId=(kind==='camera')?'camInt':'scrInt';
+ try{ const s=document.getElementById(selId); if(s) s.value=String(shared); }catch(e){}
+ setDescInterval(kind,shared);
+ setDesc(kind,true,false);
+}
+function stopAuto(){
+ setDesc('camera',false,false); setDesc('screen',false,false);
+ syncDescButtons();
+}
+function saveResults(){
+ const t=results.map((r,i)=>`#${results.length-i} ${r.time} [${r.src}] ${r.txt}`).join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download='rezultate_chery.txt';a.click();
+}
+function clearResults(){results=[];$('results').innerText='Nicio analiză încă.';}
+$('photo').onchange=()=>{
+ const f=$('photo').files && $('photo').files[0];
+ if(!f)return;
+ photoStatus('Poză încărcată: '+f.name+' ('+Math.round(f.size/1024)+' KB). Apasă acum „Descrie poza”.');
+ const rd=new FileReader();
+ rd.onload=()=>{
+  selectedPhotoDataUrl=rd.result||'';
+  $('photoPrev').src=selectedPhotoDataUrl;
+  $('photoPrev').style.display='block';
+ };
+ rd.onerror=()=>{photoStatus('Nu am putut încărca previzualizarea, dar poți apăsa „Descrie poza” direct pe fișier.');};
+ rd.readAsDataURL(f);
+};
+
+/* Microfon pe device */
+let micStream=null,micCtx=null,micAnalyser=null,micSourceNode=null,micMeterTimer=null,micDeviceId='';
+let vuPeakVal=0,vuLastPeakAt=0;
+function micStatus(msg){const el=$('micInfo');if(el)el.innerText=msg;$('hear').innerText=msg;}
+async function ensureMicStream(){
+ const sel=$('micSelect');
+ const did=sel && sel.value && !sel.value.startsWith('Apasă') ? sel.value : '';
+ const constraints=did?{audio:{deviceId:{exact:did},echoCancellation:true,noiseSuppression:true}}:{audio:true};
+ if(micStream){
+   const cur=micStream.getAudioTracks()[0];
+   if(cur && (!did || cur.getSettings().deviceId===did)) return micStream;
+   micStream.getTracks().forEach(t=>t.stop()); micStream=null;
+ }
+ micStream=await navigator.mediaDevices.getUserMedia(constraints);
+ const tr=micStream.getAudioTracks()[0];
+ const settings=tr?tr.getSettings():{};
+ const label=tr?tr.label:'';
+ if(did) micDeviceId=did; else if(settings.deviceId) micDeviceId=settings.deviceId;
+ // sync select to actual track
+ try{
+  if(settings.deviceId && sel){
+   const has=[...sel.options].some(o=>o.value===settings.deviceId);
+   if(has) sel.value=settings.deviceId;
+  }
+ }catch(e){}
+ startMeter(micStream);
+ return micStream;
+}
+function startMeter(stream){
+ try{
+  if(!micCtx) micCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(micCtx.state==='suspended') micCtx.resume();
+  if(micSourceNode){try{micSourceNode.disconnect();}catch(e){}}
+  if(!micAnalyser){
+   micAnalyser=micCtx.createAnalyser(); micAnalyser.fftSize=512; micAnalyser.smoothingTimeConstant=0.55;
+  }
+  micSourceNode=micCtx.createMediaStreamSource(stream);
+  micSourceNode.connect(micAnalyser);
+  if(micMeterTimer) cancelAnimationFrame(micMeterTimer);
+  const data=new Uint8Array(micAnalyser.fftSize);
+  const loop=()=>{
+   micMeterTimer=requestAnimationFrame(loop);
+   if(!micAnalyser)return;
+   micAnalyser.getByteTimeDomainData(data);
+   let sum=0,peak=0;
+   for(let i=0;i<data.length;i++){const v=(data[i]-128)/128;sum+=v*v;const a=Math.abs(v);if(a>peak)peak=a;}
+   const rms=Math.sqrt(sum/data.length);
+   const pct=Math.max(0,Math.min(100,Math.round((rms*3.2+peak*0.5)*340)));
+   const now=Date.now();
+   if(pct>vuPeakVal){vuPeakVal=pct;vuLastPeakAt=now;}
+   else if(now-vuLastPeakAt>1200){vuPeakVal=Math.max(0,vuPeakVal-2);}
+   const fill=$('vuFill'),peakEl=$('vuPeak'),valEl=$('vuVal'),stEl=$('vuState'),bar=$('micMeter'),ti=$('micTestInfo');
+   if(fill)fill.style.width=pct+'%';
+   if(bar)bar.style.width=pct+'%';
+   if(peakEl)peakEl.style.left=vuPeakVal+'%';
+   if(valEl){valEl.innerText=pct+'%';valEl.style.color=pct>72?'#ff8b8b':pct>38?'#ffe14d':'#7dffb0';}
+   if(stEl)stEl.innerText=pct>38?'PUTERNIC':pct>8?'SE AUDE':pct>0?'slab':'liniște';
+   if(ti)ti.innerText=pct>8?('Se duce semnal la microfon: '+pct+'% (peak '+vuPeakVal+'%).'): 'Nu se mișcă bara: microfonul selectat nu primește sunet (muted / alt device / permisiune).';
+  };
+  loop();
+ }catch(e){
+  const ti=$('micTestInfo'); if(ti) ti.innerText='Nu pot afișa VU-metrul: '+((e&&e.message)||e);
+ }
+}
+function stopMeter(){
+ if(micMeterTimer)cancelAnimationFrame(micMeterTimer);micMeterTimer=null;
+ try{if(micSourceNode)micSourceNode.disconnect();}catch(e){}
+ const fill=$('vuFill'),valEl=$('vuVal'),stEl=$('vuState');
+ if(fill)fill.style.width='0%'; if(valEl)valEl.innerText='0%'; if(stEl)stEl.innerText='oprit';
+}
+
+async function listMics(){
+ try{
+  micStatus('Pornește microfonul pentru permisiune…');
+  await ensureMicStream();
+  const devs=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='audioinput');
+  const sel=$('micSelect');
+  sel.innerHTML=devs.map((m,i)=>`<option value="${m.deviceId}">${m.label||('Microfon '+(i+1)+' (activează permisiunea pentru nume)')}</option>`).join('')||'<option>Niciun microfon găsit</option>';
+  if(micDeviceId && [...sel.options].some(o=>o.value===micDeviceId)) sel.value=micDeviceId;
+  applyMic();
+  micStatus('Microfon selectat: '+sel.selectedOptions[0].text+'. Vorbește și privește bara de nivel.');
+ }catch(e){
+  micStatus('Microfon blocat: '+friendlyMicError(e)+'. Verifică permisiunea browserului (lacătul din bara de adresă → Microphone = Allow).');
+ }
+}
+function applyMic(){
+ const sel=$('micSelect'); const o=sel.selectedOptions && sel.selectedOptions[0];
+ const name=o?o.text:'—';
+ micStatus('Selectat: '+name+'. Apasă „Testează microfonul”, apoi MIC.');
+}
+$('micSelect').onchange=async()=>{
+ applyMic();
+ try{
+  micStatus('Comut microfonul selectat…');
+  if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;}
+  await ensureMicStream();
+  const tr=micStream&&micStream.getAudioTracks()[0];
+  micStatus('Folosesc acum: '+(tr&&tr.label?tr.label:$('micSelect').selectedOptions[0].text)+'. Vorbește să verific bara.');
+ }catch(e){micStatus('Nu pot porni microfonul selectat: '+friendlyMicError(e));}
+};
+async function testMicLevel(){
+ try{
+  micStatus('Test microfon… vorbește acum.');
+  await ensureMicStream();
+  const ti=$('micTestInfo'); if(ti) ti.innerText='Ascult nivelul… vorbește tare 3 secunde și privește bara verde.';
+ }catch(e){micStatus('Test eșuat: '+friendlyMicError(e)+'.');}
+}
+function friendlyMicError(e){
+ const n=(e&&e.name)||'';
+ if(n==='NotAllowedError'||n==='PermissionDeniedError') return 'permisiune refuzată în browser';
+ if(n==='NotFoundError'||n==='OverconstrainedError') return 'microfonul selectat nu există / nu poate fi folosit cu setările cerute';
+ if(n==='NotReadableError') return 'microfonul e folosit de altă aplicație (OBS/Discord/Chrome) — închide-o și încearcă din nou';
+ if(e&&e.message) return e.message;
+ return 'eroare necunoscută';
+}
+async function talk(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){micStatus('Recunoașterea vocală merge doar în Chrome sau Edge pe PC. În Firefox nu merge.');return;}
+ try{
+  micStatus('Pornesc microfonul selectat…');
+  const st=await ensureMicStream();
+  const tr=st.getAudioTracks()[0];
+  const devName=(tr&&tr.label)||($('micSelect').selectedOptions[0]?.text)||'microfonul implicit';
+  micStatus('Ascult pe: '+devName+' — vorbește acum (română).');
+  const r=new SR();
+  r.lang='ro-RO'; r.interimResults=true; r.continuous=false; r.maxAlternatives=1;
+  let finalText='', interimText='';
+  r.onresult=e=>{
+   let interim='';
+   for(let i=e.resultIndex;i<e.results.length;i++){
+    const t=e.results[i][0].transcript;
+    if(e.results[i].isFinal) finalText+=t; else {interim+=t; interimText=interim;}
+   }
+   const shown=(finalText||interim).trim();
+   if(shown){$('txt').value=shown;$('hear').innerText='Te-am auzit: „'+shown+'”';}
+  };
+  r.onerror=e=>{
+   const code=(e&&e.error)||'necunoscută';
+   let hint='';
+   if(code==='not-allowed') hint=' — dă Allow la microfon (lacătul de adresă).';
+   else if(code==='audio-capture') hint=' — browserul nu poate folosi microfonul selectat. Alege alt microfon din listă și testează bara de nivel.';
+   else if(code==='no-speech') hint=' — bara se mișcă? Dacă da, setează microfonul acela ca implicit în Windows (Settings → System → Sound → Input). Chrome folosește microfonul implicit Windows pentru vorbire, nu neapărat device-ul WebRTC selectat.';
+   else if(code==='network') hint=' — recunoașterea Chrome are nevoie de internet.';
+   micStatus('Nu te-am auzit clar ('+code+').'+hint+' Apasă din nou MIC și vorbește mai tare, mai aproape.');
+  };
+  r.onend=()=>{
+   const heard=(finalText||interimText).trim();
+   if(heard){
+    $('txt').value=heard;
+    send();
+   }else{
+    const vu=$('vuVal')?$('vuVal').innerText:'0%';
+    if(vuPeakVal>8) micStatus('VU-metrul a văzut semnal ('+vu+', peak '+vuPeakVal+'%), dar Chrome nu a transcris. Setează microfonul selectat ca implicit în Windows (Settings → System → Sound → Input), apoi Ctrl+F5 și MIC din nou.');
+   }
+  };
+  r.start();
+ }catch(e){
+  micStatus('Nu pot porni microfonul: '+friendlyMicError(e)+'.');
+ }
+}
+
+
+/* === CADRU LIBER (free-form) peste previzualizare: mutare + scalare === */
+let roiTimer=null,roiBusy=false,seenLines=new Set();
+function saveRoi(){
+ try{
+  const f=$('roiFrame');if(!f)return;
+  localStorage.setItem('cheryRoi',JSON.stringify({l:f.style.left,t:f.style.top,w:f.style.width,h:f.style.height}));
+ }catch(e){}
+}
+function initROI(){
+ const frame=$('roiFrame'),wrap=$('screenWrap'),handle=$('roiHandle');
+ if(!frame||!wrap)return;
+ try{
+  const s=JSON.parse(localStorage.getItem('cheryRoi')||'null');
+  const okVal=v=>typeof v==='string'&&/^-?[0-9.]+(%|px)$/.test(v.trim());
+  if(s&&okVal(s.w)&&okVal(s.h)){
+   frame.style.width=s.w;frame.style.height=s.h;
+   if(okVal(s.l))frame.style.left=s.l;
+   if(okVal(s.t))frame.style.top=s.t;
+  }
+ }catch(e){}
+ let drag=null;
+ frame.addEventListener('pointerdown',e=>{
+  const wr=wrap.getBoundingClientRect();
+  const isHandle=!!(e.target.closest&&e.target.closest('#roiHandle'));
+  drag={handle:isHandle,x0:e.clientX,y0:e.clientY,
+    l:frame.offsetLeft,t:frame.offsetTop,w:frame.offsetWidth,h:frame.offsetHeight,wr:wr};
+  frame.setPointerCapture(e.pointerId);
+  e.preventDefault();
+ });
+ frame.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const wr=drag.wr;
+  if(drag.handle){
+   let w=Math.max(60,drag.w+(e.clientX-drag.x0));
+   let hh=Math.max(40,drag.h+(e.clientY-drag.y0));
+   frame.style.width=Math.min(w,wr.width-drag.l)+'px';
+   frame.style.height=Math.min(hh,wr.height-drag.t)+'px';
+  }else{
+   let l=Math.max(0,Math.min(wr.width-40,drag.l+(e.clientX-drag.x0)));
+   let t=Math.max(0,Math.min(wr.height-30,drag.t+(e.clientY-drag.y0)));
+   frame.style.left=l+'px';frame.style.top=t+'px';
+  }
+ });
+ ['pointerup','pointercancel'].forEach(ev=>frame.addEventListener(ev,()=>{
+  if(!drag)return;drag=null;
+  // normalize to %
+  const wr=wrap.getBoundingClientRect();
+  frame.style.left=(frame.offsetLeft/wr.width*100)+'%';
+  frame.style.top=(frame.offsetTop/wr.height*100)+'%';
+  frame.style.width=(frame.offsetWidth/wr.width*100)+'%';
+  frame.style.height=(frame.offsetHeight/wr.height*100)+'%';
+  saveRoi();
+ }));
+}
+async function ocrRaw(source){
+ if(!window.Tesseract) return '';
+ let prep=source;
+ try{prep=await preprocessForOCR(source);}catch(e){}
+ for(const lang of ['ron+eng','eng']){
+  try{
+   const r=await Tesseract.recognize(prep,lang,{tessedit_pageseg_mode:'6'});
+   const t=(r.data.text||'').trim();
+   if(looksLikeText(t.replace(/\s+/g,' '))) return t;
+  }catch(e){}
+ }
+ try{
+  const r=await Tesseract.recognize(source,'ron+eng');return (r.data.text||'').trim();
+ }catch(e){return '';}
+}
+function roiFractions(){
+ const wrap=$('screenWrap').getBoundingClientRect();
+ const f=$('roiFrame').getBoundingClientRect();
+ return {
+  x:Math.max(0,(f.left-wrap.left)/wrap.width),
+  y:Math.max(0,(f.top-wrap.top)/wrap.height),
+  w:Math.min(1,(f.width)/wrap.width),
+  h:Math.min(1,(f.height)/wrap.height)
+ };
+}
+async function scanROIOnce(){
+ if(roiBusy)return;
+ const v=$('preview');
+ if(!v.videoWidth){say('Pornește mai întâi camera sau partajează ecranul.');return;}
+ roiBusy=true;
+ try{
+  const fr=roiFractions();
+  const c=document.createElement('canvas');
+  const sw=Math.max(50,Math.round(v.videoWidth*fr.w)),sh=Math.max(30,Math.round(v.videoHeight*fr.h));
+  const scale=Math.min(2.5,1200/Math.max(sw,1));
+  c.width=Math.round(sw*scale);c.height=Math.round(sh*scale);
+  const x=c.getContext('2d');
+  x.fillStyle='#ffffff';x.fillRect(0,0,c.width,c.height);
+  x.drawImage(v,fr.x*v.videoWidth,fr.y*v.videoHeight,sw,sh,0,0,c.width,c.height);
+  const txt=await ocrRaw(c.toDataURL());
+  const lines=txt.split(/\r?\n/).map(s=>s.trim()).filter(s=>s.length>=3);
+  const fresh=[];
+  for(const line of lines){
+   if(/^(CHERY|Tu|Kitty)\s*:/i.test(line))continue;
+   const key=line.toLowerCase().replace(/[^a-z0-9ăâîșţț ]/gi,'').trim();
+   if(!key||seenLines.has(key))continue;
+   seenLines.add(key);
+   if(seenLines.size>300){const first=seenLines.values().next().value;seenLines.delete(first);}
+   fresh.push(line);
+  }
+  if(!fresh.length){
+   $('roiState').innerText='Scanare zonă: niciun mesaj nou clar. Mută cadrul exact peste chat și mărește-l.';
+   return;
+  }
+  $('roiState').innerText='Scanare zonă: '+fresh.length+' mesaj(e) nou(i) citite.';
+  for(const line of fresh.slice(-3)){
+   pushResult('chat TikTok (zonă)',line);
+   let user='viewer',msg=line;
+   const m=line.match(/^@?([A-Za-z0-9_.\-ăâîșţț ]{1,28}?)\s*[:\-]\s+(.{2,})$/);
+   if(m){user=m[1].trim();msg=m[2].trim();}
+   if(roiVoiceOn && $('roiAutoReply').checked && $('tkAuto').checked) tkReply(user,msg);
+   else $('tkLog').innerText=user+': '+msg+'\n'+$('tkLog').innerText;
+  }
+ }catch(e){
+  $('roiState').innerText='Scanarea zonei a eșuat o dată. Verifică previzualizarea.';
+ }
+ roiBusy=false;
+}
+function startRoiScan(){
+ try{ if(!$('roiState')) throw 0; $('roiState').innerText='Scanare zonă pornită: citesc cadrul la intervalul ales și răspund la mesajele noi.'; }catch(e){}
+ setDescInterval('zone',descInterval('zone'));
+ setDesc('zone',true,false);
+}
+function stopRoiScan(){
+ setDesc('zone',false,false);
+ try{ const el=$('roiState'); if(el) el.innerText='Scanare zonă oprită.'; }catch(e){}
+}
+
+/* TikTok */
+function tkReply(user,msg){
+ const m=msg.toLowerCase();let r='';
+ if(m.includes('ce vezi')){r='Mă uit acum, '+user+'.';say(r);analyzeNow(1);return;}
+ if(m.includes('ora'))r='Ora '+new Date().toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'})+', '+user+'.';
+ else if(m.includes('salut')||m.includes('bună'))r='Salut, '+user+'. Bine ai venit.';
+ else if(m.includes('cine esti'))r='Sunt CHERY, asistentul tău, '+user+'.';
+ else r='Am văzut, '+user+': '+msg.slice(0,80);
+ r=cleanExact(r);
+ $('tkLog').innerText=user+': '+msg+'\nCHERY: '+r+'\n'+$('tkLog').innerText;
+ if($('tkAuto').checked)speakExact(r);
+}
+function tkReceive(){const u=$('tkUser').value.trim()||'viewer';const m=$('tkMsg').value.trim();if(!m)return;tkReply(u,m);$('tkMsg').value='';}
+$('tkMsg').addEventListener('keydown',e=>{if(e.key==='Enter')tkReceive();});
+
+function cleanHandle(v){return String(v||'').trim().replace(/^@+/,'').replace(/\s+/g,'');}
+function saveTkHandle(){
+ const v=cleanHandle($('tkHandle').value);
+ if(v){localStorage.setItem('cheryTkHandle',v);$('tkHandleInfo').innerText='Salvat: @'+v+' — folosește același @nume în TikFinity.';window._tkHandle=v;}
+}
+function openTikFinity(){
+ saveTkHandle();
+ openExternal('https://tikfinity.com/','_blank');
+ setTimeout(()=>{try{openExternal('https://tikfinity.zerody.one/tiktok/dapi','_blank');}catch(e){}},400);
+}
+function openMyProfile(){
+ const v=cleanHandle('djcioko');
+ openExternal('https://www.tiktok.com/@'+encodeURIComponent(v),'_blank');
+}
+function openTikTokLive(){
+ const v=cleanHandle(($('tkHandle')&&$('tkHandle').value)||localStorage.getItem('cheryTkHandle')||'');
+ const handle='djcioko';
+ openExternal('https://www.tiktok.com/@'+encodeURIComponent(handle)+'/live','_blank');
+}
+function parseTkEvent(raw){
+ try{
+  const d=typeof raw==='string'?JSON.parse(raw):raw;
+  if(Array.isArray(d)) return d.length?parseTkEvent(d[0]):null;
+  const o=d&&d.data&&typeof d.data==='object'?Object.assign({},d.data,d):d;
+  const userObj=o.user||o.sender||{};
+  const user=o.user||o.username||o.uniqueId||userObj.uniqueId||userObj.username||userObj.nickname||userObj.nickName||'viewer';
+  const text=o.comment||o.text||o.content||o.message||o.description||'';
+  const type=String(o.type||o.event||o.eventType||'').toLowerCase();
+  if(text) return {user:String(user).replace(/^@/,''),text:String(text)};
+  if(type||o.gift||o.likeCount||o.follow){return {user:String(user).replace(/^@/,''),text:type.includes('gift')?'a trimis un cadou':type.includes('like')?'a dat like':type.includes('follow')?'a dat follow':'eveniment live'};}
+  return null;
+ }catch(e){return null;}
+}
+
+function tkConnect(){
+ const url=$('tkWs').value.trim();
+ if(!url){say('Lipește URL-ul WebSocket al serverului TikTok.');return;}
+ try{localStorage.setItem('cheryTkWs',url);
+  tkWs=new WebSocket(url);
+  tkWs.onopen=()=>say('Conexiunea TikTok este activă.');
+  tkWs.onmessage=e=>{const p=parseTkEvent(e.data);if(p)tkReply(p.user,p.text);};
+  tkWs.onerror=()=>say('Conexiunea TikTok a eșuat.');
+ }catch(e){say('Conexiunea TikTok a eșuat.');}
+}
+
+/* Comenzi exacte */
+
+/* === CREIER DE CONVERSAȚIE v2.4: memorie + jurnal activitate + caracter === */
+function loadActivity(){
+ try{const a=JSON.parse(localStorage.getItem('cheryActivity')||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}
+}
+function logActivity(kind,text){
+ try{
+  const a=loadActivity();
+  a.push({t:Date.now(),kind:String(kind||'act'),text:String(text||'').slice(0,160)});
+  while(a.length>80)a.shift();
+  localStorage.setItem('cheryActivity',JSON.stringify(a));
+ }catch(e){}
+}
+function sessionStartInfo(){
+ try{
+  let s=+localStorage.getItem('cherySessionStart')||0;
+  const now=Date.now();
+  // sesiune noua daca nu exista sau e mai veche de 12 ore
+  if(!s||now-s>12*3600*1000){s=now;localStorage.setItem('cherySessionStart',String(s));}
+  return s;
+ }catch(e){return Date.now();}
+}
+function fmtTime(ts){
+ try{return new Date(ts).toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'});}catch(e){return '';}
+}
+function brainAnswer(tn,ctx){
+ // tn: text normalizat (fara diacritice, lowercase). ctx: {facts:[],activities:[],sessionStart,now,char}
+ const facts=(ctx&&ctx.facts)||[];
+ const acts=(ctx&&ctx.activities)||[];
+ const now=(ctx&&ctx.now)||Date.now();
+ const start=(ctx&&ctx.sessionStart)||now;
+ const ch=(ctx&&ctx.char)||'barfitor';
+ const mins=Math.max(0,Math.round((now-start)/60000));
+ const hasFacts=facts.length>0;
+ const lastActs=acts.slice(-5).reverse();
+ function tone(base,alt){
+  if(ch==='rapid') return (alt||base);
+  if(ch==='normal') return base;
+  if(ch==='sarcastic') return base.replace(/[.]$/,'')+', evident.';
+  // barfitor: scurt, viu, fara sunete de pisica
+  return base+' '+((alt&&alt.includes('!'))?alt:'Pe scurt: sunt aici și îți răspund pe loc.');
+ }
+
+ if(/ce comenzi stii|ce stie chery|lista comenzi|ce poti face/.test(tn)){
+  return tone('Comenzile mele stabilite: descrie poza; ce vezi pe ecran; deschide browser/Google/YouTube/TikTok/GitHub; deschide contul meu; deschide live-ul meu; deschide notepad/OBS/Calculator (simulare în browser); ora; status; memorează: …; ce știi despre mine; unde ai fost; ce ai făcut; cine ești; cum ești; spune o glumă. Ce nu e scris aici, nu știu să fac — acum, fără creier AI conectat.','Pe scurt: multe promisiuni, puține minuni.');
+ }
+
+ // Activitate rezumata
+ function activityText(){
+  if(!acts.length) return 'încă nu ai făcut nimic notabil cu mine în sesiunea asta';
+  const parts=lastActs.map(a=>{const tm=fmtTime(a.t);return (tm?('la '+tm+', '):'')+a.text;});
+  return parts.join('; ');
+ }
+ // --- DE CE / UNDE AI FOST ---
+ if(/unde ai fost|unde erai|ce ai facut intre timp|ce ai facut pana acum/.test(tn)){
+  const base='Am fost aici, în pagina asta, pornit din '+fmtTime(start)+' (acum '+(mins>=1?('de '+mins+' minute'):'chiar acum')+'). Nu am plecat nicăieri — browserul nu mă lasă să umblu singur prin PC.';
+  const alt='Practic am stat de pază pe buton, ca un bodyguard digital.';
+  if(/ce ai facut/.test(tn)) return tone(base+'. În sesiunea asta: '+activityText()+'.',alt);
+  return tone(base,alt);
+ }
+ // --- CE AI FACUT ---
+ if(/ce ai facut|ce-ai facut|ce am facut impreuna|ce am facut/.test(tn)){
+  return tone('În sesiunea asta am: '+activityText()+'.', 'Asta e tot, dar a fost muncă serioasă pentru un orb care strălucește.');
+ }
+ // --- CE STII DESPRE MINE ---
+ if(/ce stii despre mine|ce stii despre|ma stii|ma cunoști|ma cunosti/.test(tn)){
+  if(!hasFacts) return tone('Deocamdată mă știu doar din sesiunea asta: ai pornit CHERY la '+fmtTime(start)+'; ultima activitate: '+(acts.length?acts[acts.length-1].text:'nimic încă')+'. Spune „memorează: …” când vrei să țin minte ceva pe termen lung.','Puțin cam slab la capitolul ăsta, recunosc.');
+  return tone('Știu din memoria ta permanentă: '+facts.join(' | ')+'. Ultima activitate cu mine: '+(acts.length?acts[acts.length-1].text:'nimic notat')+'.');
+ }
+ // --- CEP STII (general) ---
+ if(/^ce stii/.test(tn)||/ce stii tu/.test(tn)){
+  if(hasFacts) return tone('Memoria permanentă: '+facts.join(' | ')+'. Activitate recentă: '+activityText()+'.');
+  return tone('Memoria permanentă e goală, dar jurnalul sesiunii arată: '+activityText()+'.');
+ }
+ // --- CINE ESTI ---
+ if(/cine esti|cine ești|esti un ai|esti chatbot|ce esti/.test(tn)){
+  return tone('Sunt CHERY, asistentul tău din pagina asta: îți ascult vocea, descriu poze și ecran, citesc cadrul de TikTok și răspund după caracterul selectat. Nu sunt un om și nu umblu singur prin calculator.','Pe scurt: servitorul tău digital, cu orb luminos.');
+ }
+ // --- CUM ESTI / CUM TE SIMTI ---
+ if(/cum esti|cum te simti|cum ești|ce faci|ce mai faci|esti bine/.test(tn)){
+  const variants={
+   barfitor:'Sunt bine, șefule: orb aprins, microfon ascultat, ecrane citite. Tu ce-mi dai de lucru?',
+   sarcastic:'Excelent. Nicio eroare, niciun „nu am auzit clar” — cel puțin în teorie.',
+   rapid:'Bine. Pregătit.',
+   normal:'Bine, mulțumesc. Sunt gata pentru următoarea comandă.'
+  };
+  return variants[ch]||variants['barfitor'];
+ }
+ // --- GLUMA ---
+ if(/gluma|glumă|spune-mi ceva amuzant|amuzant/.test(tn)){
+  const jokes={
+   barfitor:'De ce nu se ceartă VU-metrul cu microfonul? Pentru că unul arată nivelul, celălalt îl face.',
+   sarcastic:'Am vrut să spun o glumă despre OCR, dar a citit-o greșit.',
+   rapid:'Gluma scurtă: microfonul mut nu răspunde niciodată.',
+   normal:'De ce computerele răcesc mereu? Pentru că au multe ferestre deschise.'
+  };
+  return jokes[ch]||jokes['barfitor'];
+ }
+ // --- BUNA / SALUT ---
+ if(/^(buna|salut|buna ziua|neata|hey|hello|salutare)/.test(tn)){
+  const greet={barfitor:'Salut, șefule! CHERY e aici. Spune „descrie poza”, „ce vezi pe ecran” sau întreabă-mă „ce ai făcut”.',
+   sarcastic:'Salut. Ce bucurie, un om care vorbește cu pagina lui. Cu ce te ajut?',
+   rapid:'Salut. Spune comanda.',
+   normal:'Salut! Sunt CHERY, gata să te ajut. Ce facem întâi?'};
+  return greet[ch]||greet['barfitor'];
+ }
+ // --- MULTUMESC / BRAVO ---
+ if(/multumesc|mersi|bravo|bine ai facut|super|perfect/.test(tn)){
+  const th={barfitor:'Cu plăcere, șefule. Serviciul e inclus în orb.',
+   sarcastic:'Wow, recunoștință. Notez momentul istoric.',
+   rapid:'Cu plăcere.',
+   normal:'Cu plăcere! Cu ce mai te ajut?'};
+  return th[ch]||th['barfitor'];
+ }
+ return null;
+}
+function makeBrainCtx(){
+ let facts=[];
+ try{facts=Object.values(memory||{});}catch(e){}
+ return {facts:facts,activities:loadActivity(),sessionStart:sessionStartInfo(),now:Date.now(),char:currentChar};
+}
+
+
+/* === PUNTE LOCALĂ PYTHON (v2.8): exe-uri, folder Desktop, tastatură (Enter Foobar, scris în chat) === */
+const BRIDGE='http://127.0.0.1:8790';
+async function bridgeCall(path,body){
+ try{
+  const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),4000);
+  const r=await fetch(BRIDGE+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{}),signal:ctl.signal});
+  clearTimeout(to);
+  const j=await r.json().catch(()=>({}));
+  return {ok:!!(r.ok&&j.ok!==false),msg:j.msg||''};
+ }catch(e){return {ok:false,msg:'offline'};}
+}
+async function bridgeAct(path,body,okMsg){
+ const res=await bridgeCall(path,body);
+ if(res.ok){ say(okMsg); }
+ else{
+  // mesaj scurt, fara instructiuni tehnice rostite
+  say('Nu pot face asta încă, șefule: puntea locală nu e pornită.');
+ }
+}
+/* === MIC CONTINUU: roșu până îl oprești tu === */
+let listenMode=false,recog=null,recogRestartTimer=null;
+let silenceTimer=null,pendingHeard='',lastResultAt=0,utteranceSent=false;
+function setListenUI(on){
+ const b=document.querySelector('button.mic');
+ if(b){b.classList.toggle('lb-on',!!on); b.title=on?'Ascult continuu — apasă din nou ca să oprești':'Vorbește (continuu)'; b.textContent=on?'OPR':'MIC';}
+ const vu=$('vuState'); if(vu&&on)vu.innerText='ASCULTĂ';
+ if(!on){const s=$('vuState'); if(s)s.innerText='oprit';}
+}
+function stopListening(msg){
+ listenMode=false; pendingHeard=''; if(silenceTimer){clearTimeout(silenceTimer);silenceTimer=null;}
+ if(recogRestartTimer){clearTimeout(recogRestartTimer);recogRestartTimer=null;}
+ try{if(recog)recog.stop();}catch(e){}
+ recog=null; setListenUI(false); closePreopenedIfBlank();
+ micStatus(msg||'Microfon oprit. Apasă MIC când vrei să vorbești din nou.');
+}
+async function startListening(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){micStatus('Recunoașterea vocală merge doar în Chrome sau Edge pe PC.');return;}
+ if(listenMode){stopListening('Am oprit ascultarea.');return;}
+ try{
+  micStatus('Pornesc microfonul selectat…');
+  const st=await ensureMicStream();
+  const tr=st.getAudioTracks()[0];
+  const devName=(tr&&tr.label)||($('micSelect').selectedOptions[0]?.text)||'microfonul implicit';
+  listenMode=true; setListenUI(true);
+  micStatus('🔴 ASCULT CONTINUU pe: '+devName+' — vorbește, fă pauză 5 secunde și execut singur. Spune „oprește microfonul” sau apasă butonul roșu ca să închid.');
+  const startRec=()=>{
+   if(!listenMode)return;
+   const r=new SR();
+   recog=r;
+   r.lang='ro-RO'; r.interimResults=true; r.continuous=true; r.maxAlternatives=1;
+   let finalText='',interimText='';
+   r.onresult=e=>{
+    let interim='';
+    for(let i=e.resultIndex;i<e.results.length;i++){
+     const t=e.results[i][0].transcript;
+     if(e.results[i].isFinal) finalText+=t; else {interim+=t; interimText=interim;}
+    }
+    const shown=(finalText||interim).trim();
+    if(shown){
+     $('txt').value=shown; $('hear').innerText='Te-am auzit: „'+shown+'” — pauză 5 sec. și execut singur…';
+     pendingHeard=shown; lastResultAt=Date.now(); utteranceSent=false;
+     if(silenceTimer) clearTimeout(silenceTimer);
+     silenceTimer=setTimeout(()=>{
+      if(listenMode && pendingHeard && !utteranceSent){
+       const toSend=pendingHeard; pendingHeard=''; utteranceSent=true;
+       finalText=''; interimText='';
+       $('txt').value=toSend;
+       micStatus('Pauză de 5 secunde — execut: „'+toSend+'”. Rămân în ascultare (roșu).');
+       send();
+      }
+     },5000);
+     const low=shown.toLowerCase();
+     if(/opre(ș|ş)te microfonul|închide conversa|inchide conversatia|nu mai asculta|taci/.test(low)){
+       finalText=''; pendingHeard=''; if(silenceTimer)clearTimeout(silenceTimer);
+       stopListening('Am oprit ascultarea, cum ai cerut.');
+       return;
+     }
+    }
+   };
+   r.onerror=e=>{
+    const code=(e&&e.error)||'necunoscută';
+    if(code==='not-allowed'||code==='service-not-allowed'){stopListening('Microfon blocat ('+code+'): dă Allow la microfon în bara de adresă, apoi apasă MIC din nou.');return;}
+    if(code==='audio-capture'){micStatus('Chrome nu poate folosi microfonul selectat ('+code+'). Alege alt microfon din listă și testează VU-metrul.');return;}
+    if(code==='network'){micStatus('Recunoașterea Chrome are nevoie de internet. Rămân în ascultare — verific periodic.');return;}
+    // no-speech / aborted: repornește tăcut cât timp ești în modul continuu (VU-ul arată nivelul real)
+   };
+   r.onend=()=>{
+    const heard=((finalText||interimText||pendingHeard)||'').trim();
+    if(heard && listenMode && !utteranceSent){
+     utteranceSent=true; pendingHeard=''; if(silenceTimer)clearTimeout(silenceTimer);
+     $('txt').value=heard;
+     finalText=''; interimText='';
+     send();
+    }
+    utteranceSent=false; pendingHeard='';
+    if(listenMode){
+     recogRestartTimer=setTimeout(()=>{if(listenMode)startRec();},350);
+    }
+   };
+   try{r.start();}catch(e){ if(listenMode) recogRestartTimer=setTimeout(startRec,600); }
+  };
+  startRec();
+ }catch(e){
+  listenMode=false; setListenUI(false);
+  micStatus('Nu pot porni microfonul: '+friendlyMicError(e)+'.');
+ }
+}
+async function talk(){
+ primeOpenTab();
+ if(listenMode){stopListening('Am oprit ascultarea.');}
+ else{await startListening();}
+}
+/* === DESCRIERE SCENĂ (cameră/share): ce se vede, în caracter, caterincă — nu statistici tehnice === */
+function describeSceneRich(frameCanvas,txt){
+ // v3.4: DOAR caterinca din ce se vede in cadru. Daca nu se distinge o persoana, gluma e despre cadru/obiect, nu despre DJ.
+ let st=null,skin=null,hasFaceLike=false;
+ try{st=statsOf(frameCanvas);}catch(e){}
+ try{const sp=spatialPhotoFacts(frameCanvas,null); skin=sp&&sp.skin; if(skin&&skin.w<=62&&skin.h<=68&&skin.y<62)hasFaceLike=true;}catch(e){}
+ const seed=st?Math.abs(Math.round((st.avg||0)+(st.skinPct||0)*3))%3:0;
+ let joke='';
+ if(hasFaceLike){
+  const v=[
+   'Haha, ai intrat în cadru ca DJ-ul în cabină, șefule — te vede toată lumea!',
+   'Haha, ești în cadru ca vedeta pe scenă, șefule — dă-i înainte!',
+   'Haha, capul sus în cadru, șefule — parcă ești pe afișul concertului!'
+  ];
+  joke=v[seed%v.length];
+ } else if(skin){
+  const v=[
+   'Haha, am văzut ceva bun de mâncare / mișcare în cadru, șefule — aproape că miroase poza!',
+   'Haha, cadrul ăsta arată gustos, șefule — nu de văzut, de savurat!'
+  ];
+  joke=v[seed%v.length];
+ } else if(st&&st.dark) joke='Întuneric de club, șefule! Aprinde o lumină și intri din nou în scenă.';
+ else if(st&&st.bright) joke='Lumină de reflectoare, șefule — parcă ești în vitrină!';
+ else if(st&&st.colorful) joke='Haha, ce culori pe tine, șefule — parcă ai furat curcubeul!';
+ else joke='Te văd, șefule! Am intrat în scenă cu tine.';
+ if(currentChar==='normal') return joke;
+ if(currentChar==='rapid') return joke.split('—')[0].trim().replace(/!$/,'')+'.';
+ if(currentChar==='sarcastic') return 'Oh, ce surpriză… '+joke;
+ return joke;
+}
+
+async function describeSceneVision(canvasEl,txt){
+ const ctx=(typeof sceneSource!=='undefined'&&sceneSource==='camera')
+   ?'aceasta ESTE cameră web (webcam), LIFE, acum — persoana/obiectele din fața camerei'
+   :'acesta ESTE un ecran partajat (screen share) — ce se vede pe ecran acum';
+  setStatusAll && setStatusAll(sceneSource==='camera'?'Mă uit prin cameră acum…':'Mă uit pe ecranul partajat acum…');
+  setStatusAll && setStatusAll(sceneSource==='camera'?'Squint (gratuit) se uită prin cameră acum…':'Squint (gratuit) se uită pe ecran acum…');
+ try{ const _sq2=await squintCaterinca(canvasEl,ctx); if(_sq2) return _sq2; }catch(e){}
+ const dets=await detectObjects(canvasEl);
+ if(dets&&dets.length) return visionJoke(dets,canvasEl,null);
+ return describeSceneRich(canvasEl,txt);
+}
+
+function describeFrameCanvas(canvas,txt){
+ // pentru cameră/share: folosește describeSceneRich (caterincă), nu raport tehnic de culori
+ return describeSceneRich(canvas,txt);
+}
+
+
+/* === v3.1: deschidere sigură de taburi (anti popup-blocker) ===
+   La apăsarea MIC / pe butoane (gest real) deschidem din timp un tab gol.
+   Când comanda vine după pauza de 5 secunde, navigăm tab-ul deja deschis —
+   Chrome permite asta, spre deosebire de window.open întârziat. */
+let preopenedTab=null;
+function primeOpenTab(){
+ try{
+  if(!preopenedTab||preopenedTab.closed){
+   preopenedTab=window.open('about:blank','_blank');
+  }
+ }catch(e){}
+}
+
+async function bridgeOpenUrl(url){
+ try{
+  const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),3500);
+  const r=await fetch(BRIDGE+'/openurl',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:url}),signal:ctl.signal});
+  clearTimeout(to);
+  const j=await r.json().catch(()=>({}));
+  return !!(r.ok&&j.ok!==false);
+ }catch(e){return false;}
+}
+
+function openExternal(url){
+ // v3.2: ÎNTÂI prin puntea Python (PC) — Chrome nu poate bloca webbrowser.open() de pe PC.
+ // Nu așteptăm răspunsul ca să nu întârziem: dacă puntea e pornită, se deschide singur.
+ bridgeOpenUrl(url);
+ // Apoi: tab pre-deschis (MIC) sau window.open direct (butoane/tastare = gest real).
+ try{
+  if(preopenedTab&&!preopenedTab.closed){
+   preopenedTab.location.href=url;
+   try{preopenedTab.focus();}catch(e){}
+   const fb=document.getElementById('openFallback'); if(fb)fb.style.display='none';
+   return true;
+  }
+ }catch(e){}
+ let w=null;
+ try{w=window.open(url,'_blank');}catch(e){}
+ if(w){ const fb=document.getElementById('openFallback'); if(fb)fb.style.display='none'; return true; }
+ // Fallback vizibil: buton mare pe care userul îl poate apăsa (gest real)
+ try{
+  const fb=document.getElementById('openFallback');
+  if(fb){fb.href=url;fb.style.display='inline-flex';fb.innerText='▶ APASĂ AICI: deschide '+url;}
+ }catch(e){}
+ return false;
+}
+function closePreopenedIfBlank(){
+ try{
+  if(preopenedTab&&!preopenedTab.closed&&preopenedTab.location.href==='about:blank'){
+   preopenedTab.close();
+  }
+ }catch(e){}
+ preopenedTab=null;
+}
+
+
+/* === v3.3: recunoaștere fonetică pentru nume de programe (cum aude Chrome de fapt) === */
+function compactTxt(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');}
+const OPEN_VERB_RE=/(deschide|deschid|deschid-o|open|opel|porneste|pornește|start|launch|baga|da drumul)/;
+function hasFoobar(tn){
+ const c=compactTxt(tn);
+ return ['foobar','fubar','fubara','foobara','hobar','hobara','hoobar','fobar','ubar','foar','fubara2000','foobar2000'].some(v=>c.includes(v));
+}
+function hasVirtualDJ(tn){
+ const c=compactTxt(tn);
+ return c.includes('virtualdj')||/(virtual|birtual|virtu)/.test(tn)&&/dj/.test(tn)||c==='virtualdj';
+}
+function hasTikFinity(tn){
+ const c=compactTxt(tn);
+ return ['tikfinity','ticfinity','tikfineti','tikfiniti','tigfinity','tikfinity'].some(v=>c.includes(v));
+}
+function hasNotepad(tn){
+ const c=compactTxt(tn);
+ return ['notepad','notepat','nopad','notedpad','blocnotes','blocnot'].some(v=>c.includes(v));
+}
+function hasYoutube(tn){
+ const c=compactTxt(tn);
+ return ['youtube','yutub','utube','iutub','youtub'].some(v=>c.includes(v));
+}
+function hasGoogle(tn){
+ const c=compactTxt(tn);
+ return c.includes('google')||c.includes('gugul')||c.includes('gogol');
+}
+function hasBrowserWord(tn){
+ const c=compactTxt(tn);
+ return ['browser','brouser','brauser','browsar','browserul'].some(v=>c.includes(v));
+}
+function hasAssistant(tn){
+ const c=compactTxt(tn);
+ return c.includes('asistent')||c.includes('assistant')||c.includes('liveassistant');
+}
+function isPlayMusicIntent(tn){
+ if(/pauza|pauză|opreste|stop/.test(tn) && !/play/.test(tn)) return false;
+ return /(play.*(muzica|music|melodie)|muzica.*play|porneste muzica|pune muzica|da drumul.*muzic|da play|foobar play)/.test(tn)
+        || (hasFoobar(tn)&&/play/.test(tn))
+        || /^play$/.test(tn.trim());
+}
+
+async function handle(raw){
+ const t=raw.toLowerCase().replace(/^hey jarvis,?\s*/,'').replace(/^jarvis,?\s*/,'').replace(/^chery,?\s*/,'').trim();
+
+  const tn=t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+
+  const _brainAns=brainAnswer(tn,makeBrainCtx());
+  if(_brainAns!==null) return _brainAns;
+
+  // --- v3.9: UN SINGUR CUVÂNT = comandă directă (TikTok/Google/browser/note/pad/Foobar/Finity) ---
+  const bareT=tn.replace(/^(hey|hei|ok|chery|jarvis)[\s,]+/,'').trim();
+  const isSingleWord = !bareT.includes(' ');
+  // next / următoarea melodie (un cuvânt sau cu "melodie/track/muzică")
+  if(bareT==='next' || bareT==='urmatoarea' || bareT==='urmatoare' || bareT==='urmatorul' || /next/.test(tn) && /(melodie|track|muzica|music|cantec|piesă|piesa|foobar|hobar|ubar)/.test(tn) || /(urmatoarea|următorul|urmatorul).*(melodie|piesa|cantec|track)/.test(tn)){
+    await bridgeAct('/key',{key:'ctrl+right'},'Am trecut la melodia următoare.');
+    return null;
+  }
+  if(bareT==='prev' || bareT==='previous' || /(melodia|piesa|cantecul) (precedenta|anterioara|inainte)/.test(tn)){
+    await bridgeAct('/key',{key:'ctrl+left'},'Am trecut la melodia anterioară.');
+    return null;
+  }
+  if(/tiktok|tik tok/.test(tn) && (isSingleWord || /(deschide|open|porneste|intra)/.test(tn))){
+    const mh='djcioko';
+    openExternal('https://www.tiktok.com/@'+mh);
+    return 'Deschid TikTok pe contul tău @djcioko.';
+  }
+  if(hasGoogle(tn) && (isSingleWord || /(deschide|open|porneste)/.test(tn)) && !/cauta/.test(tn)){
+    openExternal('https://www.google.com/');
+    return 'Deschid Google într-un tab nou.';
+  }
+  if(hasBrowserWord(tn) && (isSingleWord || /(deschide|open|porneste)/.test(tn))){
+    openExternal('https://www.google.com/');
+    return 'Deschid un browser nou (tab Google).';
+  }
+  if(hasNotepad(tn) && (isSingleWord || /(deschide|open|porneste)/.test(tn))){
+    await bridgeAct('/notepad',{text:''},'Am deschis Notepad.');
+    return null;
+  }
+  if(bareT==='note' || bareT==='pad' || bareT==='notes' || hasNotepad(tn) && isSingleWord){
+    await bridgeAct('/notepad',{text:''},'Am deschis Notepad.');
+    return null;
+  }
+  if(hasTikFinity(tn) && (isSingleWord || /(deschide|open|porneste)/.test(tn))){
+    await bridgeAct('/open',{app:'tikfinity'},'Deschid TikFinity.');
+    return null;
+  }
+  if(hasFoobar(tn) && (isSingleWord || compactTxt(tn).length<=14)){
+    if(/play/.test(tn)){ await bridgeAct('/foobar_play',{},'Apăs Play în Foobar.'); return null; }
+    await bridgeAct('/open',{app:'foobar'},'Deschid Foobar2000.');
+    return null;
+  }
+  if(bareT==='muzica' || bareT==='music' || bareT==='play'){
+    await bridgeAct('/foobar_play',{},'Apăs Play în Foobar.');
+    return null;
+  }
+
+  // --- v3.3: PLAY MUZICĂ (orice formulare) -> Foobar ---
+  if(isPlayMusicIntent(tn) || (hasFoobar(tn) && /muzic|music|melodie/.test(tn))){
+    await bridgeAct('/foobar_play',{},'Apăs Play în Foobar.');
+    return null;
+  }
+  if(/pauza|pauză/.test(tn) && (hasFoobar(tn)||/muzic|music/.test(tn))){ await bridgeAct('/key',{key:'space'},'Am apăsat pauză (Space) în Foobar.'); return null; }
+  if(/opreste muzica|stop muzica/.test(tn)){ await bridgeAct('/key',{key:'space'},'Am apăsat pauză (Space) în Foobar.'); return null; }
+  // --- v3.3: programe după nume auzit fonetic (hobar, ubar, fu bar, Opel fubara...) ---
+  if(hasFoobar(tn) && (OPEN_VERB_RE.test(tn) || compactTxt(tn).length<=14)){
+    await bridgeAct('/open',{app:'foobar'},'Deschid Foobar2000.');
+    return null;
+  }
+  if(hasTikFinity(tn) && (OPEN_VERB_RE.test(tn) || compactTxt(tn).length<=16)){
+    await bridgeAct('/open',{app:'tikfinity'},'Deschid TikFinity.');
+    return null;
+  }
+  if(hasVirtualDJ(tn) && (OPEN_VERB_RE.test(tn) || /virtual/.test(tn))){
+    await bridgeAct('/open',{app:'virtualdj'},'Deschid Virtual DJ.');
+    return null;
+  }
+  if(hasAssistant(tn) && (OPEN_VERB_RE.test(tn) || /descrie.*asistent|deschide.*asistent/.test(tn))){
+    await bridgeAct('/open',{app:'assistant'},'Deschid TikTok AI Live Assistant.');
+    return null;
+  }
+  if(hasNotepad(tn) && OPEN_VERB_RE.test(tn)){
+    const _nm2=raw.match(/scrie(?: in notepad)?[:\s]+(.+)/i);
+    await bridgeAct('/notepad',{text:_nm2?_nm2[1].trim():''},'Am deschis Notepad.');
+    return null;
+  }
+  // --- v3.3: open/start (EN) + variante browser/google/youtube ---
+  if((OPEN_VERB_RE.test(tn)) && hasYoutube(tn)){
+    openExternal('https://www.youtube.com/');
+    return 'Deschid YouTube într-un tab nou.';
+  }
+  if((OPEN_VERB_RE.test(tn)) && hasGoogle(tn) && !/cauta/.test(tn)){
+    openExternal('https://www.google.com/');
+    return 'Deschid Google într-un tab nou.';
+  }
+  if((OPEN_VERB_RE.test(tn)) && hasBrowserWord(tn)){
+    openExternal('https://www.google.com/');
+    return 'Deschid un browser nou (tab Google).';
+  }
+
+  // --- v3.2: PLAY MUZICĂ = Foobar (deschide dacă e închis, Enter dacă e deschis) ---
+  if(/play muzica|porneste muzica|pune muzica|da drumul.*muzic|redau|da play|foobar play|play$/.test(tn) && !/pausa|pauză|stop|opreste/.test(tn)){
+    await bridgeAct('/foobar_play',{},'Apăs Play în Foobar.');
+    return null;
+  }
+  if(/opre(st|ș)te muzica|pauza.*muzic|pauză.*muzic/.test(tn)){ await bridgeAct('/key',{key:'space'},'Am apăsat pauză (Space) în Foobar.'); return null; }
+  if(/deschide.*foobar|porneste.*foobar/.test(tn)){ await bridgeAct('/open',{app:'foobar'},'Deschid Foobar2000.'); return null; }
+
+  // --- v3.0: "deschide/open TikTok" = AUTOMAT contul meu @djcioko (prioritar, inainte de browser generic) ---
+  if(/(deschide|open|porneste|intra).*(tiktok|tik tok)/.test(tn) || /^tiktok/.test(tn) || /^open tiktok/.test(tn)){
+    const _explicit=(raw.match(/@([A-Za-z0-9_.]+)/)||[])[1];
+    const mh=(_explicit && _explicit.toLowerCase()!=='djcioko') ? _explicit : 'djcioko';
+    let w=null; try{w=openExternal('https://www.tiktok.com/@'+encodeURIComponent(mh),'_blank');}catch(e){}
+    return w?('Deschid TikTok pe contul tău @'+mh+' într-un tab nou.'):'Apasă butonul roșu mare de mai jos (Chrome a blocat deschiderea automată) — sau permite pop-up-urile pentru această pagină.';
+  }
+
+  // --- v2.8: TikTok PE CONTUL MEU (implicit, nu pagina generala) ---
+  if(/deschide.*tiktok|porneste.*tiktok/.test(tn) && !/live/.test(tn) && !/contul meu|profilul meu/.test(tn)){
+    const mh='djcioko';
+    let w=null; try{w=openExternal('https://www.tiktok.com/@'+encodeURIComponent(mh),'_blank');}catch(e){}
+    return w?('Deschid contul tău TikTok @'+mh+' într-un tab nou.'):'Apasă butonul roșu mare de mai jos (Chrome a blocat deschiderea automată) — sau permite pop-up-urile pentru această pagină.';
+  }
+  // --- v2.8: cauta pe Google ---
+  const _gq=raw.match(/cauta pe google(.+)$/i)||tn.match(/^cauta (.+)$/);
+  if(/cauta pe google|cauta pe net/.test(tn) && _gq){
+    const q=(_gq[1]||'').trim();
+    if(q){ openExternal('https://www.google.com/search?q='+encodeURIComponent(q),'_blank'); return 'Caut pe Google: '+q; }
+  }
+  // --- v2.8: citeste chatul (cadru) / citeste selectat pe ecran ---
+  if(/citeste chat|scaneaza.*chat|citeste zona/.test(tn)){
+    $('hear').innerText='Citesc cadrul de chat…';
+    if(typeof scanROIOnce==='function') scanROIOnce();
+    return null;
+  }
+  if(/descrie.*(camera|webcam)|ce vezi.*(camera|webcam)|analizeaza.*(camera|webcam)/.test(tn)){
+    sceneSource='camera';
+    $('hear').innerText='Mă uit prin cameră…';
+    analyzeNow(1);
+    return null;
+  }
+  if(/citeste.*(ecran|share|selectat)|ce vezi.*selectat|descrie.*(camera|share)/.test(tn)){
+    $('hear').innerText='Mă uit în ce ai selectat…';
+    analyzeNow(1);
+    return null;
+  }
+  // --- v2.8: scrie in chat prin punte ---
+  const _chatMsg=raw.match(/scrie in chat(?: pe tiktok)?[:\s]+(.+)/i);
+  if(_chatMsg){
+    await bridgeAct('/type',{text:_chatMsg[1].trim(),enter:true},'Am scris în chat.');
+    return null;
+  }
+  // --- v2.8: programe reale prin punte Python ---
+  if(/foobar.*(play|porneste muzica| reda)|da play|porneste muzica/.test(tn)){ await bridgeAct('/key',{key:'enter'},'Am dat Play (Enter) în Foobar.'); return null; }
+  if(/foobar.*(pauza|stop|opreste muzica)/.test(tn)){ await bridgeAct('/key',{key:'space'},'Am apăsat pauză (Space) în Foobar.'); return null; }
+  if(/deschide.*foobar/.test(tn)){ await bridgeAct('/open',{app:'foobar'},'Deschid Foobar2000.'); return null; }
+  if(/deschide.*virtual ?dj/.test(tn)){ await bridgeAct('/open',{app:'virtualdj'},'Deschid Virtual DJ.'); return null; }
+  if(/deschide.*tikfinity/.test(tn)){ await bridgeAct('/open',{app:'tikfinity'},'Deschid TikFinity.'); return null; }
+  if(/descrie.*asistent|deschide.*asistent|tiktok ai live assistant/.test(tn)){ await bridgeAct('/open',{app:'assistant'},'Deschid TikTok AI Live Assistant.'); return null; }
+  if(/folder.*desktop|creeaza.*folder|folder nou/.test(tn)){
+    const _fm=raw.match(/folder(?: nou)?(?: pe desktop)?(?: numit|:)?\s*(.+)$/i);
+    await bridgeAct('/folder',{name:_fm?_fm[1].trim():''},'Am creat folderul pe Desktop.');
+    return null;
+  }
+  if(/deschide.*notepad|bloc.*not/.test(tn)){
+    const _nm=raw.match(/scrie(?: in notepad)?[:\s]+(.+)/i);
+    await bridgeAct('/notepad',{text:_nm?_nm[1].trim():''},'Am deschis Notepad.');
+    return null;
+  }
+  if(/opreste descrierea|oprește descrierea|stop descriere|inchide descrierea|închide descrierea/.test(tn)){ stopAllDescriptions(); return null; }
+  if(/opreste camera|inchide camera|stop camera|opreste ecranul|inchide ecranul/.test(tn)){ stopScene(); return null; }
+  if(/opre(st|ș)te microfonul|inchide conversatia/.test(tn)){ stopListening('Am oprit ascultarea.'); return 'Ascultarea e oprită. Apasă MIC roșu când vrei din nou.'; }
+  if(/ce vezi|descrie.*ecran|analizeaza.*ecran|citeste.*ecran|ce scrie pe ecran/.test(tn)){
+    sceneSource='screen';
+    $('hear').innerText='Mă uit pe ecran…';
+    analyzeNow(1);
+    return null;
+  }
+  if(/descrie.*(poza|imagine|fotografia)|fa.*descriere|descriere.*(poza|imagine)|analizeaza.*(poza|imagine)|ce.*(in poza|in imagine)|citeste.*(poza|imagine)/.test(tn)){
+    $('hear').innerText='Descriu poza acum…';
+    analyzeNow(0);
+    return null;
+  }
+  if(/contul meu|profilul meu|profil meu|cont meu/.test(tn) && /(deschide|porneste|arata|mergi)/.test(tn)){
+    const mh='djcioko';
+    let w=null; try{w=openExternal('https://www.tiktok.com/@'+encodeURIComponent(mh),'_blank');}catch(e){}
+    return w?('Deschid contul tău TikTok @'+mh+' într-un tab nou.'):'Permite pop-up-urile pentru această pagină și apasă din nou „deschide contul meu”.';
+  }
+  if(/live-ul meu|liveul meu|intrarea mea live|porneste live/.test(tn)){
+    const mh='djcioko';
+    let w=null; try{w=openExternal('https://www.tiktok.com/@'+encodeURIComponent(mh)+'/live','_blank');}catch(e){}
+    return w?('Deschid LIVE-ul tău @'+mh+' într-un tab nou. Dacă nu ești live, TikTok arată pagina de profil/live indisponibil.'):'Permite pop-up-urile pentru această pagină încearcă din nou.';
+  }
+  if(/(deschide|porneste).*(browser|google|youtube|tiktok|tik tok|github)/.test(tn)){
+    const direct=tn.match(/@([a-z0-9_.]+)/i);
+    const site=tn.includes('youtube')?'https://www.youtube.com/':(tn.includes('tiktok')||tn.includes('tik tok'))?(direct?('https://www.tiktok.com/@'+direct[1]):'https://www.tiktok.com/'):tn.includes('github')?'https://github.com/':'https://www.google.com/';
+    const name=tn.includes('youtube')?'YouTube':(tn.includes('tiktok')||tn.includes('tik tok'))?('TikTok'+(direct?(' @'+direct[1]):'')):tn.includes('github')?'GitHub':'Google';
+    let w=null; try{w=openExternal(site,'_blank');}catch(e){}
+    return w?('Deschid '+name+' într-un tab nou.'):'Permite pop-up-urile pentru această pagină: Chrome a blocat deschiderea automată.';
+  }
+ /* ce vezi handled above */
+ if(t.startsWith('deschide ')){
+  const a=t.slice(9).trim();const ok={notepad:'Notepad',pulsedeck:'PulseDeck',obs:'OBS'};
+  return ok[a]?('Deschid '+ok[a]+'.'):'Nu știu programul „'+a+'”. Spune: Foobar (eu aud și hobar/ubar/fu bar), Virtual DJ, TikFinity, Notepad, asistentul, sau: deschide TikTok/@djcioko, browser, YouTube, Google.';
+ }
+ if(t==='screenshot'){analyzeNow(1);return 'Analizez ecranul.';}
+ if(t.startsWith('memoreaza:')){
+  const f=raw.split(':').slice(1).join(':').trim();
+  memory[Date.now()]=f;localStorage.setItem('cheryBrain',JSON.stringify(memory));renderBrain();
+  return 'Am memorat: '+f;
+ }
+ if(t.includes('ce stii'))return Object.values(memory).length?Object.values(memory).join(' | '):'Nimic memorat.';
+ if(t.includes('ora'))return 'Ora '+new Date().toLocaleTimeString('ro-RO',{hour:'2-digit',minute:'2-digit'})+'.';
+ if(t.includes('status'))return 'CHERY activ. Caracter: '+CHARACTERS[currentChar].name+'. Voce: '+$('voiceSelect').selectedOptions[0].text+'. Auto: '+(autoTimer?'pornit':'oprit')+'.';
+ return 'Am înțeles: '+raw;
+}
+async function send(){
+ const v=$('txt').value.trim();if(!v)return;
+ try{logActivity('comandă',v);}catch(e){}
+ $('log').innerText='Tu: '+v+'\n'+$('log').innerText;
+ const r=await handle(v);if(r!==null)say(r);
+ $('txt').value='';
+}
+function run(c){primeOpenTab();$('txt').value=c;send();}
+try{sessionStartInfo();}catch(e){}try{localStorage.setItem('cheryTkHandle','djcioko');const _th=document.getElementById('tkHandle');if(_th)_th.value='@djcioko';}catch(e){}restoreVoiceChoice();setChar(currentChar);renderBrain();initROI();;try{const _h=localStorage.getItem('cheryTkHandle');if(_h){$('tkHandle').value='@'+_h;$('tkHandleInfo').innerText='Salvat: @'+_h;}const _w=localStorage.getItem('cheryTkWs');if(_w)$('tkWs').value=_w;}catch(e){}
+</script></body></html>
