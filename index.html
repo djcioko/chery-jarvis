@@ -1,85 +1,227 @@
 <!DOCTYPE html>
-<html lang="ro"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KITTY JARVIS v0.5 — HUD FULL</title>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KITTY JARVIS v0.6 — HUD + Characters + OCR</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0}html,body{height:100%}
 body{font-family:Inter,system-ui,Arial,sans-serif;background:#061224;color:#e8f6ff;overflow:hidden}
-.hud{height:100vh;display:flex;flex-direction:column;padding:14px;gap:12px;background:radial-gradient(1000px 600px at 50% 35%,#0b2f52,#061224 65%)}
-header{display:flex;justify-content:space-between;align-items:center;background:rgba(10,35,65,.75);border:1px solid #1e82b4;border-radius:14px;padding:12px 18px;box-shadow:0 0 24px rgba(0,180,255,.25)}
-.logo{font-size:24px;font-weight:800;color:#5fd8ff;letter-spacing:2px}
-.status{color:#ffb84d;font-weight:700}.status b{color:#7dffb0}
-main{flex:1;display:grid;grid-template-columns:300px 1fr 300px;gap:12px;min-height:0}
-.panel{background:rgba(8,30,58,.78);border:1px solid #1e82b4;border-radius:16px;padding:16px;box-shadow:inset 0 0 30px rgba(0,140,255,.08),0 0 18px rgba(0,180,255,.15)}
-h2{color:#5fd8ff;font-size:16px;letter-spacing:1px;margin-bottom:12px}
-button.cmd{display:flex;width:100%;justify-content:space-between;align-items:center;background:#0d2f52;color:#e8f6ff;border:1px solid #267aa8;border-radius:10px;padding:12px;margin:8px 0;cursor:pointer;font-size:15px}
+.hud{height:100vh;display:flex;flex-direction:column;padding:12px;gap:10px;background:radial-gradient(1000px 600px at 50% 35%,#0b2f52,#061224 65%)}
+header{display:flex;justify-content:space-between;align-items:center;background:rgba(10,35,65,.75);border:1px solid #1e82b4;border-radius:14px;padding:10px 16px;box-shadow:0 0 24px rgba(0,180,255,.25)}
+.logo{font-size:22px;font-weight:800;color:#5fd8ff;letter-spacing:1px}
+.status{color:#ffb84d;font-weight:700;font-size:14px}.status b{color:#7dffb0}
+main{flex:1;display:grid;grid-template-columns:280px 1fr 300px;gap:10px;min-height:0}
+.panel{background:rgba(8,30,58,.78);border:1px solid #1e82b4;border-radius:14px;padding:14px;box-shadow:inset 0 0 30px rgba(0,140,255,.08),0 0 18px rgba(0,180,255,.15);overflow:auto}
+h2{color:#5fd8ff;font-size:15px;letter-spacing:1px;margin-bottom:10px}
+button.cmd{display:flex;width:100%;justify-content:space-between;align-items:center;background:#0d2f52;color:#e8f6ff;border:1px solid #267aa8;border-radius:10px;padding:10px;margin:6px 0;cursor:pointer;font-size:14px}
 button.cmd:hover{background:#144a77}
-.refused{color:#ff7a7a!important}.badge{margin-top:14px;display:inline-block;background:#063d24;color:#7dffb0;border:1px solid #2ecc71;padding:6px 12px;border-radius:20px;font-weight:700}
-.center{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
-.orb{width:250px;height:250px;border-radius:50%;display:grid;place-items:center;font-size:34px;font-weight:900;letter-spacing:3px;color:#fff;background:radial-gradient(circle at 35% 30%,#7fe3ff,#0aa0e6 45%,#064a7a);border:4px solid #5fd8ff;box-shadow:0 0 45px #00b4ff,0 0 110px rgba(0,180,255,.45);animation:pulse 2.2s infinite}
+.badge{margin-top:10px;display:inline-block;background:#063d24;color:#7dffb0;border:1px solid #2ecc71;padding:5px 10px;border-radius:20px;font-weight:700;font-size:13px}
+.center{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative}
+.orb{width:220px;height:220px;border-radius:50%;display:grid;place-items:center;font-size:28px;font-weight:900;letter-spacing:2px;color:#fff;background:radial-gradient(circle at 35% 30%,#7fe3ff,#0aa0e6 45%,#064a7a);border:4px solid #5fd8ff;box-shadow:0 0 45px #00b4ff,0 0 110px rgba(0,180,255,.45);animation:pulse 2.2s infinite;z-index:2}
 @keyframes pulse{50%{transform:scale(1.04)}}
-.ring{width:330px;height:330px;border:2px dashed rgba(95,216,255,.45);border-radius:50%;position:absolute;animation:spin 12s linear infinite}
+.ring{width:290px;height:290px;border:2px dashed rgba(95,216,255,.45);border-radius:50%;position:absolute;animation:spin 12s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.input-row{display:flex;gap:10px;margin-top:18px;width:100%;max-width:520px}
-input{flex:1;background:#0a2744;border:1px solid #1e82b4;border-radius:12px;padding:14px;color:#e8f6ff;font-size:16px}
-button.send,button.mic{background:#0aa0e6;border:none;border-radius:12px;padding:14px 18px;color:#fff;font-weight:700;cursor:pointer}
+.input-row{display:flex;gap:8px;margin-top:14px;width:100%;max-width:480px}
+input{flex:1;background:#0a2744;border:1px solid #1e82b4;border-radius:12px;padding:12px;color:#e8f6ff;font-size:15px}
+button.send,button.mic{background:#0aa0e6;border:none;border-radius:12px;padding:12px 14px;color:#fff;font-weight:700;cursor:pointer}
 button.mic{background:#2a6bb0}
-#log{height:220px;overflow:auto;background:#041627;border-radius:12px;padding:12px;font-size:14px;line-height:1.5;border:1px solid #154a6e;white-space:pre-wrap}
-footer{text-align:center;color:#7eb8d8;font-size:13px;padding:6px}
-ul{list-style:none;padding:0}li{margin:6px 0;color:#b8e0ff}
-</style></head><body>
+#log{height:180px;overflow:auto;background:#041627;border-radius:10px;padding:10px;font-size:13px;line-height:1.45;border:1px solid #154a6e;white-space:pre-wrap}
+footer{text-align:center;color:#7eb8d8;font-size:12px;padding:4px}
+ul{list-style:none;padding:0}li{margin:5px 0;color:#b8e0ff;font-size:13px}
+.char-btn{display:block;width:100%;text-align:left;background:#0d2f52;color:#e8f6ff;border:1px solid #267aa8;border-radius:10px;padding:10px 12px;margin:6px 0;cursor:pointer;font-size:14px}
+.char-btn:hover{background:#144a77}
+.char-btn.active{background:#1a4a2a;border-color:#2ecc71;box-shadow:0 0 12px rgba(46,204,113,.4)}
+.char-name{font-weight:700;color:#5fd8ff}
+.char-desc{font-size:12px;color:#9fd8ff;opacity:.85}
+#ocrStatus{font-size:13px;color:#ffb84d;margin-top:8px;min-height:20px}
+.hidden{display:none}
+</style>
+</head>
+<body>
 <div class="hud">
 <header>
-  <div class="logo">🐱 KITTY JARVIS v0.5</div>
-  <div class="status">STATUS: <b>ONLINE</b> · VOCE BROWSER · LOCAL</div>
+  <div class="logo">🐱 KITTY JARVIS v0.6</div>
+  <div class="status">STATUS: <b id="statusText">ONLINE</b> · <span id="charLabel">SF Alien</span></div>
 </header>
 <main>
   <div class="panel">
-    <h2>COMENZI RAPIDE</h2>
-    <button class="cmd" onclick="run('deschide notepad')">Notepad <span>▶</span></button>
-    <button class="cmd" onclick="run('deschide pulsedeck')">PulseDeck <span>▶</span></button>
-    <button class="cmd" onclick="run('deschide obs')">OBS Studio <span>▶</span></button>
-    <button class="cmd" onclick="run('screenshot')">Screenshot <span>▶</span></button>
+    <h2>CARACTERE</h2>
+    <button class="char-btn active" data-char="sf_alien" onclick="setChar('sf_alien')">
+      <div class="char-name">👽 SF Alien</div>
+      <div class="char-desc">Extratereștru, formal, ciudat</div>
+    </button>
+    <button class="char-btn" data-char="caterincos" onclick="setChar('caterincos')">
+      <div class="char-name">🐱 Caterincos</div>
+      <div class="char-desc">Jucăuș, ironic, miau</div>
+    </button>
+    <button class="char-btn" data-char="sarcastic" onclick="setChar('sarcastic')">
+      <div class="char-name">😏 Sarcastic</div>
+      <div class="char-desc">Acid, tăios, superior</div>
+    </button>
+    <button class="char-btn" data-char="hyper" onclick="setChar('hyper')">
+      <div class="char-name">⚡ Hyper</div>
+      <div class="char-desc">Energie maximă, rapid</div>
+    </button>
+    <h2 style="margin-top:16px">COMENZI</h2>
     <button class="cmd" onclick="run('ora')">Ora <span>▶</span></button>
     <button class="cmd" onclick="run('status')">Status <span>▶</span></button>
+    <button class="cmd" onclick="run('ce stii')">Ce stii? <span>▶</span></button>
+    <button class="cmd" onclick="document.getElementById('ocrFile').click()">📷 OCR Imagine <span>▶</span></button>
+    <input type="file" id="ocrFile" accept="image/*" class="hidden" onchange="runOCR(this)">
     <div class="badge">Zero Data Loss</div>
   </div>
-  <div class="panel center" style="position:relative">
+  <div class="panel center">
     <div class="ring"></div>
-    <div class="orb">KITTY</div>
-    <div style="margin-top:24px;color:#9fd8ff;font-size:15px" id="hear">Aștept comanda, sir...</div>
+    <div class="orb" id="orb">KITTY</div>
+    <div style="margin-top:18px;color:#9fd8ff;font-size:15px" id="hear">Astept comanda...</div>
     <div class="input-row">
-      <input id="txt" placeholder="Scrie comanda sau apasă microfonul..." onkeydown="if(event.key==='Enter')send()">
+      <input id="txt" placeholder="Scrie sau vorbeste... (ex: caracter alien)" onkeydown="if(event.key==='Enter')send()">
       <button class="mic" id="mic">🎤</button>
       <button class="send" onclick="send()">TRIMITE</button>
     </div>
+    <div id="ocrStatus"></div>
   </div>
   <div class="panel">
     <h2>CREIER (localStorage)</h2>
     <ul id="brainList"></ul>
-    <h2 style="margin-top:18px">LOG</h2>
-    <div id="log">Sistem gata. Spune sau scrie o comandă.</div>
+    <h2 style="margin-top:14px">LOG</h2>
+    <div id="log">Sistem gata. Selecteaza caracter sau spune „caracter alien”.</div>
   </div>
 </main>
-<footer><p>KITTY JARVIS v0.5 — HUD browser (voce + localStorage). Python v0.4 = mâini reale pe PC (MODE=real); aici e interfața v0.5.</p></footer>
+<footer>
+  <p>KITTY JARVIS v0.6 — Characters + OCR (Tesseract.js) · Voce browser · LocalStorage</p>
+</footer>
 </div>
 <script>
-let memory=JSON.parse(localStorage.getItem('kittyBrain')||'{}');
-function renderBrain(){let k=Object.keys(memory);document.getElementById('brainList').innerHTML=k.length?k.map(x=>'<li>• '+memory[x]+'</li>').join(''):'<li>• (gol — memorează ceva)</li>'}
-function say(s){document.getElementById('log').innerText='Kitty: '+s+'\n'+document.getElementById('log').innerText;document.getElementById('hear').innerText=s;try{speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(s);u.lang='ro-RO';speechSynthesis.speak(u)}catch(e){}}
-function run(c){document.getElementById('txt').value=c;send()}
-function handle(raw){
- let t=raw.toLowerCase().replace(/^hey jarvis,?\s*/,'').replace(/^jarvis,?\s*/,'').trim();
- const allowed={notepad:'Notepad',pulsedeck:'PulseDeck DJ',obs:'OBS Studio'};
- if(t.startsWith('deschide ')){let a=t.slice(9).trim();return allowed[a]?`[SIMULARE] Aș deschide ${allowed[a]}, sir. Pe PC, Python v0.4 (MODE=real) o deschide real.`:`Nu deschid '${a}', sir: nu e pe lista sigură.`}
- if(t==='screenshot')return 'Screenshot: pe PC se face cu Pillow (v0.4). Aici e interfața, sir.';
- if(t.startsWith('cauta ')||t.startsWith('caută '))return 'Căutare: pe PC caută în E:\\CASAKITTY2026 (FTS5). Termen: '+t.slice(6)+', sir.';
- if(t.startsWith('memoreaza:')){let f=raw.split(':').slice(1).join(':').trim();memory[Date.now()]=f;localStorage.setItem('kittyBrain',JSON.stringify(memory));renderBrain();return 'Am memorat, sir: '+f}
- if(t.includes('ce stii'))return Object.keys(memory).length?JSON.stringify(Object.values(memory)):'Nimic memorat încă, sir.';
- if(t.includes('ora'))return 'Este ora '+new Date().toLocaleTimeString('ro-RO')+', sir.';
- if(t.includes('status'))return 'Status, sir: HUD v0.5 full-screen activ | voce browser activă | Ollama se conectează separat pe PC.'
- return 'Am înțeles, sir: '+raw;
+let memory = JSON.parse(localStorage.getItem('kittyBrain') || '{}');
+let currentChar = localStorage.getItem('kittyChar') || 'sf_alien';
+const characters = {
+  sf_alien: {
+    name: 'SF Alien',
+    style: (txt) => `Salutari, entitate organica. ${txt} Transmisie completa.`,
+    orb: '👽',
+    voicePitch: 0.7,
+    voiceRate: 0.85
+  },
+  caterincos: {
+    name: 'Caterincos',
+    style: (txt) => `Miau~ ${txt} (zice Caterincos, evident)`,
+    orb: '🐱',
+    voicePitch: 1.3,
+    voiceRate: 1.1
+  },
+  sarcastic: {
+    name: 'Sarcastic',
+    style: (txt) => `Oh, ce surpriza... ${txt} Sigur, pentru ca totul e atat de important.`,
+    orb: '😏',
+    voicePitch: 0.9,
+    voiceRate: 0.95
+  },
+  hyper: {
+    name: 'Hyper',
+    style: (txt) => `WOOO! ${txt.toUpperCase()} Hai mai departe!!`,
+    orb: '⚡',
+    voicePitch: 1.4,
+    voiceRate: 1.35
+  }
+};
+function setChar(id) {
+  if (!characters[id]) return;
+  currentChar = id;
+  localStorage.setItem('kittyChar', id);
+  document.querySelectorAll('.char-btn').forEach(b => b.classList.toggle('active', b.dataset.char === id));
+  document.getElementById('charLabel').innerText = characters[id].name;
+  document.getElementById('orb').innerText = characters[id].orb;
+  say('Caracter activat: ' + characters[id].name);
 }
-function send(){let v=document.getElementById('txt').value.trim();if(!v)return;document.getElementById('log').innerText='Tu: '+v+'\n'+document.getElementById('log').innerText;say(handle(v));document.getElementById('txt').value=''}
-document.getElementById('mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){say('Microfonul vocal merge în Chrome/Edge. Folosește textul, sir.');return}let r=new SR();r.lang='ro-RO';r.onresult=e=>{document.getElementById('txt').value=e.results[0][0].transcript;send()};r.start();say('Ascult, sir...')};
+function renderBrain() {
+  let k = Object.keys(memory);
+  document.getElementById('brainList').innerHTML = k.length ? k.map(x => '<li>• ' + memory[x] + '</li>').join('') : '<li>• (gol)</li>';
+}
+function say(s) {
+  const styled = characters[currentChar].style(s);
+  document.getElementById('log').innerText = characters[currentChar].name + ': ' + styled + '\n' + document.getElementById('log').innerText;
+  document.getElementById('hear').innerText = styled;
+  try {
+    speechSynthesis.cancel();
+    let u = new SpeechSynthesisUtterance(styled);
+    u.lang = 'ro-RO';
+    u.pitch = characters[currentChar].voicePitch;
+    u.rate = characters[currentChar].voiceRate;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function run(c) { document.getElementById('txt').value = c; send(); }
+function handle(raw) {
+  let t = raw.toLowerCase().replace(/^hey jarvis,?\s*/, '').replace(/^jarvis,?\s*/, '').replace(/^kitty,?\s*/, '').trim();
+  if (t.includes('caracter alien') || t.includes('sf alien') || t === 'alien') { setChar('sf_alien'); return null; }
+  if (t.includes('caracter caterincos') || t.includes('caterincos') || t === 'cat') { setChar('caterincos'); return null; }
+  if (t.includes('caracter sarcastic') || t.includes('sarcastic')) { setChar('sarcastic'); return null; }
+  if (t.includes('caracter hyper') || t.includes('hyper')) { setChar('hyper'); return null; }
+  if (t.startsWith('deschide ')) {
+    let a = t.slice(9).trim();
+    const allowed = {notepad:'Notepad',pulsedeck:'PulseDeck DJ',obs:'OBS Studio'};
+    return allowed[a] ? '[SIMULARE] As deschide ' + allowed[a] : 'Nu deschid ' + a;
+  }
+  if (t === 'screenshot') return 'Screenshot: pe PC cu Pillow (v0.4).';
+  if (t.startsWith('cauta ') || t.startsWith('cauta ')) return 'Cautare: ' + t.slice(6);
+  if (t.startsWith('memoreaza:') || t.startsWith('memoreaza:')) {
+    let f = raw.split(':').slice(1).join(':').trim();
+    memory[Date.now()] = f;
+    localStorage.setItem('kittyBrain', JSON.stringify(memory));
+    renderBrain();
+    return 'Am memorat: ' + f;
+  }
+  if (t.includes('ce stii') || t.includes('ce stii')) return Object.keys(memory).length ? Object.values(memory).join(' | ') : 'Nimic memorat.';
+  if (t.includes('ora')) return 'Este ora ' + new Date().toLocaleTimeString('ro-RO');
+  if (t.includes('status')) return 'HUD v0.6 | Caracter: ' + characters[currentChar].name + ' | OCR gata';
+  if (t.includes('ocr') || t.includes('citeste') || t.includes('citeste')) {
+    document.getElementById('ocrFile').click();
+    return 'Selecteaza o imagine pentru OCR...';
+  }
+  return 'Am inteles: ' + raw;
+}
+function send() {
+  let v = document.getElementById('txt').value.trim();
+  if (!v) return;
+  document.getElementById('log').innerText = 'Tu: ' + v + '\n' + document.getElementById('log').innerText;
+  const reply = handle(v);
+  if (reply !== null) say(reply);
+  document.getElementById('txt').value = '';
+}
+async function runOCR(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const status = document.getElementById('ocrStatus');
+  status.innerText = 'OCR in curs...';
+  try {
+    const { data: { text } } = await Tesseract.recognize(file, 'ron+eng', {
+      logger: m => { if (m.status === 'recognizing text') status.innerText = 'OCR: ' + Math.round(m.progress * 100) + '%'; }
+    });
+    const clean = text.trim().replace(/\s+/g, ' ');
+    if (!clean) { status.innerText = 'Nu am gasit text.'; say('Nu am detectat text util.'); return; }
+    status.innerText = 'Text extras';
+    document.getElementById('log').innerText = 'OCR: ' + clean + '\n' + document.getElementById('log').innerText;
+    say('Am citit din imagine: ' + clean);
+  } catch (err) {
+    status.innerText = 'Eroare OCR';
+    say('Eroare la citirea imaginii.');
+  }
+  input.value = '';
+}
+document.getElementById('mic').onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { say('Microfonul merge in Chrome/Edge.'); return; }
+  let r = new SR();
+  r.lang = 'ro-RO';
+  r.onresult = e => { document.getElementById('txt').value = e.results[0][0].transcript; send(); };
+  r.start();
+  say('Ascult...');
+};
+setChar(currentChar);
 renderBrain();
-</script></body></html>
+</script>
+</body>
+</html>
