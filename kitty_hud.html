@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ro"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CHERY JARVIS — HUD v3.1</title>
+<title>CHERY JARVIS — HUD v3.2</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
 <style>
@@ -82,7 +82,7 @@ button.mic.lb-on{background:#c0392b !important;border-color:#ff8b8b !important;c
 
 </style></head><body>
 <div class="hud">
-<header><div class="logo">CHERY<small>JARVIS v3.1</small></div><div class="status">● ONLINE&nbsp;|&nbsp;Ollama: <span id="brainState">OFFLINE</span></div></header>
+<header><div class="logo">CHERY<small>JARVIS v3.2</small></div><div class="status">● ONLINE&nbsp;|&nbsp;Ollama: <span id="brainState">OFFLINE</span></div></header>
 <main>
 <section class="panel">
 <h2>🎭 CARACTERE (vizibile)</h2>
@@ -1386,8 +1386,22 @@ function primeOpenTab(){
   }
  }catch(e){}
 }
+
+async function bridgeOpenUrl(url){
+ try{
+  const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),3500);
+  const r=await fetch(BRIDGE+'/openurl',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:url}),signal:ctl.signal});
+  clearTimeout(to);
+  const j=await r.json().catch(()=>({}));
+  return !!(r.ok&&j.ok!==false);
+ }catch(e){return false;}
+}
+
 function openExternal(url){
- // reușit?
+ // v3.2: ÎNTÂI prin puntea Python (PC) — Chrome nu poate bloca webbrowser.open() de pe PC.
+ // Nu așteptăm răspunsul ca să nu întârziem: dacă puntea e pornită, se deschide singur.
+ bridgeOpenUrl(url);
+ // Apoi: tab pre-deschis (MIC) sau window.open direct (butoane/tastare = gest real).
  try{
   if(preopenedTab&&!preopenedTab.closed){
    preopenedTab.location.href=url;
@@ -1399,7 +1413,7 @@ function openExternal(url){
  let w=null;
  try{w=window.open(url,'_blank');}catch(e){}
  if(w){ const fb=document.getElementById('openFallback'); if(fb)fb.style.display='none'; return true; }
- // fallback vizibil: buton mare pe care userul îl poate apăsa (gest real)
+ // Fallback vizibil: buton mare pe care userul îl poate apăsa (gest real)
  try{
   const fb=document.getElementById('openFallback');
   if(fb){fb.href=url;fb.style.display='inline-flex';fb.innerText='▶ APASĂ AICI: deschide '+url;}
@@ -1422,6 +1436,14 @@ function handle(raw){
 
   const _brainAns=brainAnswer(tn,makeBrainCtx());
   if(_brainAns!==null) return _brainAns;
+
+  // --- v3.2: PLAY MUZICĂ = Foobar (deschide dacă e închis, Enter dacă e deschis) ---
+  if(/play muzica|porneste muzica|pune muzica|da drumul.*muzic|redau|da play|foobar play|play$/.test(tn) && !/pausa|pauză|stop|opreste/.test(tn)){
+    bridgeAct('/foobar_play',{},'Apăs Play în Foobar.');
+    return null;
+  }
+  if(/opre(st|ș)te muzica|pauza.*muzic|pauză.*muzic/.test(tn)){ bridgeAct('/key',{key:'space'},'Am apăsat pauză (Space) în Foobar.'); return null; }
+  if(/deschide.*foobar|porneste.*foobar/.test(tn)){ bridgeAct('/open',{app:'foobar'},'Deschid Foobar2000.'); return null; }
 
   // --- v3.0: "deschide/open TikTok" = AUTOMAT contul meu @djcioko (prioritar, inainte de browser generic) ---
   if(/(deschide|open|porneste|intra).*(tiktok|tik tok)/.test(tn) || /^tiktok/.test(tn) || /^open tiktok/.test(tn)){
