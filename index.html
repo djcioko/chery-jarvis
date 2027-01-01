@@ -317,7 +317,7 @@ async function ocr(source){
  }
  return '';
 }
-function statsOffunction statsOf(cnv){
+function statsOf(cnv){
  try{
   const x=cnv.getContext('2d'),d=x.getImageData(0,0,cnv.width,cnv.height).data;
   let sum=0;const col=new Set();
