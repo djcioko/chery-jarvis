@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ro"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CHERY JARVIS — HUD v1.2</title>
+<title>CHERY JARVIS — HUD v1.4</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
 <style>
@@ -46,7 +46,7 @@ footer{padding:11px 14px}
 @media(max-width:1050px){main{grid-template-columns:1fr;overflow-y:auto}body{overflow:auto}.hud{height:auto;min-height:100vh}.stage{width:260px;height:260px}.panel{overflow:visible}}
 </style></head><body>
 <div class="hud">
-<header><div class="logo">CHERY<small>JARVIS v1.2</small></div><div class="status">● ONLINE&nbsp;|&nbsp;Ollama: <span id="brainState">OFFLINE</span></div></header>
+<header><div class="logo">CHERY<small>JARVIS v1.4</small></div><div class="status">● ONLINE&nbsp;|&nbsp;Ollama: <span id="brainState">OFFLINE</span></div></header>
 <main>
 <section class="panel">
 <h2>🎭 CARACTERE (vizibile)</h2>
@@ -111,11 +111,17 @@ footer{padding:11px 14px}
 
 <h2 style="margin-top:16px">🎵 TIKTOK LIVE — CHAT</h2>
 <p class="muted">Mesaje manual sau prin WebSocket. „ce vezi” → analizează ecran/camera și răspunde viewerului.</p>
+<label class="muted">Numele tău TikTok (@username):</label>
+<input type="text" id="tkHandle" placeholder="@numele_tau" oninput="saveTkHandle()" onchange="saveTkHandle()">
+<p class="muted" id="tkHandleInfo">Nume nesalvat încă.</p>
+<button class="btn green" onclick="openTikFinity()">▶ Deschide TikFinity pentru WebSocket</button>
+<button class="btn" onclick="openTikTokLive()">▶ Deschide TikTok LIVE la @numele meu</button>
+<p class="muted">Pași: 1) Salvează @numele. 2) Deschide TikFinity + Desktop App (trebuie pornit pe același PC). 3) În TikFinity conectează LIVE-ul cu @numele. 4) Aici apasă „Conectează WebSocket” — implicit <b>ws://127.0.0.1:21213</b>.</p>
+<input type="text" id="tkWs" value="ws://127.0.0.1:21213" placeholder="ws://127.0.0.1:21213">
 <label class="chk"><input type="checkbox" id="tkAuto" checked> Răspunde automat</label>
 <input type="text" id="tkUser" placeholder="Nume viewer">
 <input type="text" id="tkMsg" placeholder="Mesaj din chat">
 <button class="btn" onclick="tkReceive()">▶ Primește mesaj (test)</button>
-<input type="text" id="tkWs" placeholder="URL WebSocket TikTok (opțional)">
 <button class="btn" onclick="tkConnect()">▶ Conectează WebSocket</button>
 <div id="tkLog" style="margin-top:8px">TikTok chat: niciun mesaj încă.</div>
 </section>
@@ -406,13 +412,44 @@ function tkReply(user,msg){
 }
 function tkReceive(){const u=$('tkUser').value.trim()||'viewer';const m=$('tkMsg').value.trim();if(!m)return;tkReply(u,m);$('tkMsg').value='';}
 $('tkMsg').addEventListener('keydown',e=>{if(e.key==='Enter')tkReceive();});
+
+function cleanHandle(v){return String(v||'').trim().replace(/^@+/,'').replace(/\s+/g,'');}
+function saveTkHandle(){
+ const v=cleanHandle($('tkHandle').value);
+ if(v){localStorage.setItem('cheryTkHandle',v);$('tkHandleInfo').innerText='Salvat: @'+v+' — folosește același @nume în TikFinity.';window._tkHandle=v;}
+}
+function openTikFinity(){
+ saveTkHandle();
+ window.open('https://tikfinity.com/','_blank');
+ setTimeout(()=>{try{window.open('https://tikfinity.zerody.one/tiktok/dapi','_blank');}catch(e){}},400);
+}
+function openTikTokLive(){
+ const v=cleanHandle(($('tkHandle')&&$('tkHandle').value)||localStorage.getItem('cheryTkHandle')||'');
+ if(!v){say('Pune mai întâi @numele tău TikTok.');return;}
+ window.open('https://www.tiktok.com/@'+encodeURIComponent(v)+'/live','_blank');
+}
+function parseTkEvent(raw){
+ try{
+  const d=typeof raw==='string'?JSON.parse(raw):raw;
+  if(Array.isArray(d)) return d.length?parseTkEvent(d[0]):null;
+  const o=d&&d.data&&typeof d.data==='object'?Object.assign({},d.data,d):d;
+  const userObj=o.user||o.sender||{};
+  const user=o.user||o.username||o.uniqueId||userObj.uniqueId||userObj.username||userObj.nickname||userObj.nickName||'viewer';
+  const text=o.comment||o.text||o.content||o.message||o.description||'';
+  const type=String(o.type||o.event||o.eventType||'').toLowerCase();
+  if(text) return {user:String(user).replace(/^@/,''),text:String(text)};
+  if(type||o.gift||o.likeCount||o.follow){return {user:String(user).replace(/^@/,''),text:type.includes('gift')?'a trimis un cadou':type.includes('like')?'a dat like':type.includes('follow')?'a dat follow':'eveniment live'};}
+  return null;
+ }catch(e){return null;}
+}
+
 function tkConnect(){
  const url=$('tkWs').value.trim();
  if(!url){say('Lipește URL-ul WebSocket al serverului TikTok.');return;}
- try{
+ try{localStorage.setItem('cheryTkWs',url);
   tkWs=new WebSocket(url);
   tkWs.onopen=()=>say('Conexiunea TikTok este activă.');
-  tkWs.onmessage=e=>{try{const d=JSON.parse(e.data);tkReply(d.user||'viewer',d.text||d.comment||String(e.data));}catch(x){tkReply('viewer',e.data);}};
+  tkWs.onmessage=e=>{const p=parseTkEvent(e.data);if(p)tkReply(p.user,p.text);};
   tkWs.onerror=()=>say('Conexiunea TikTok a eșuat.');
  }catch(e){say('Conexiunea TikTok a eșuat.');}
 }
@@ -443,5 +480,5 @@ function send(){
  $('txt').value='';
 }
 function run(c){$('txt').value=c;send();}
-restoreVoiceChoice();setChar(currentChar);renderBrain();
+restoreVoiceChoice();setChar(currentChar);renderBrain();;try{const _h=localStorage.getItem('cheryTkHandle');if(_h){$('tkHandle').value='@'+_h;$('tkHandleInfo').innerText='Salvat: @'+_h;}const _w=localStorage.getItem('cheryTkWs');if(_w)$('tkWs').value=_w;}catch(e){}
 </script></body></html>
