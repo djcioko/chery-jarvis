@@ -44,6 +44,13 @@ footer{padding:11px 14px}
 .row{display:flex;gap:9px;align-items:center}.row input{flex:1;margin:0;border-radius:26px;padding:12px 17px;font-size:16px}
 .send,.mic{flex:0 0 auto;width:50px;height:50px;border-radius:50%;border:2px solid #63dcff;color:#fff;font-weight:900;cursor:pointer}.send{background:#0aa0e6}.mic{background:#12456f}
 @media(max-width:1050px){main{grid-template-columns:1fr;overflow-y:auto}body{overflow:auto}.hud{height:auto;min-height:100vh}.stage{width:260px;height:260px}.panel{overflow:visible}}
+
+.screenWrap{position:relative;display:none;width:100%;margin-top:8px}
+.screenWrap video{width:100%;height:auto;display:block}
+#roiFrame{position:absolute;left:58%;top:16%;width:38%;height:56%;border:2px solid #63dcff;border-radius:10px;background:rgba(99,220,255,.10);box-shadow:0 0 0 1px rgba(0,0,0,.55),0 0 18px rgba(0,180,255,.45);cursor:move;touch-action:none;z-index:6}
+.roiBar{position:absolute;left:0;top:0;right:0;padding:4px 8px;font-size:11px;font-weight:900;letter-spacing:.5px;color:#04101f;background:#63dcff;border-radius:8px 8px 0 0;white-space:nowrap;overflow:hidden}
+.roiHandle{position:absolute;right:-9px;bottom:-9px;width:20px;height:20px;border-radius:50%;background:#ffb84d;border:2px solid #fff;cursor:nwse-resize;z-index:7}
+
 </style></head><body>
 <div class="hud">
 <header><div class="logo">CHERY<small>JARVIS v1.4</small></div><div class="status">● ONLINE&nbsp;|&nbsp;Ollama: <span id="brainState">OFFLINE</span></div></header>
@@ -60,7 +67,15 @@ footer{padding:11px 14px}
 <button class="btn" onclick="startCam()">▶ Pornește camera</button>
 <button class="btn" onclick="startScreen()">▶ Partajează ecranul (Desktop)</button>
 <button class="btn" onclick="analyzeNow(1)">▶ Analizează acum</button>
+<div class="screenWrap" id="screenWrap">
 <video id="preview" autoplay muted playsinline></video>
+<div id="roiFrame"><div class="roiBar">ZONĂ CHAT TIKTOK — trage-mă, redimensionează din colțul portocaliu</div><div class="roiHandle" id="roiHandle"></div></div>
+</div>
+<button class="btn" onclick="scanROIOnce()">▶ Citește zona selectată o dată</button>
+<button class="btn green" style="display:inline-block;width:auto" onclick="startRoiScan()">▶ START scanare chat</button>
+<button class="btn red" style="display:inline-block;width:auto" onclick="stopRoiScan()">■ STOP</button>
+<p class="muted" id="roiState">Cadru liber: poziționează-l peste chatul TikTok din previzualizare.</p>
+<label class="chk"><input type="checkbox" id="roiAutoReply" checked> Răspunde vocal la mesajele noi citite din zonă</label>
 <h3>POZĂ ÎNCĂRCATĂ</h3>
 <input type="file" id="photo" accept="image/*">
 <img class="prev" id="photoPrev" alt="Poză">
@@ -253,7 +268,7 @@ async function startCam(){
  try{
   if(stream)stream.getTracks().forEach(t=>t.stop());
   stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false});
-  $('preview').srcObject=stream;$('preview').style.display='block';
+  $('preview').srcObject=stream;$('screenWrap').style.display='block';$('preview').style.display='block';
   say('Camera a pornit.');
  }catch(e){say('Camera nu a putut fi pornită.');}
 }
@@ -261,7 +276,7 @@ async function startScreen(){
  try{
   if(stream)stream.getTracks().forEach(t=>t.stop());
   stream=await navigator.mediaDevices.getDisplayMedia({video:true});
-  $('preview').srcObject=stream;$('preview').style.display='block';
+  $('preview').srcObject=stream;$('screenWrap').style.display='block';$('preview').style.display='block';
   say('Ecranul este partajat.');
  }catch(e){say('Ecranul nu a fost partajat.');}
 }
@@ -398,6 +413,135 @@ function talk(){
  r.start();
 }
 
+
+/* === CADRU LIBER (free-form) peste previzualizare: mutare + scalare === */
+let roiTimer=null,roiBusy=false,seenLines=new Set();
+function saveRoi(){
+ try{
+  const f=$('roiFrame');if(!f)return;
+  localStorage.setItem('cheryRoi',JSON.stringify({l:f.style.left,t:f.style.top,w:f.style.width,h:f.style.height}));
+ }catch(e){}
+}
+function initROI(){
+ const frame=$('roiFrame'),wrap=$('screenWrap'),handle=$('roiHandle');
+ if(!frame||!wrap)return;
+ try{
+  const s=JSON.parse(localStorage.getItem('cheryRoi')||'null');
+  if(s){frame.style.left=s.l;frame.style.top=s.t;frame.style.width=s.w;frame.style.height=s.h;}
+ }catch(e){}
+ let drag=null;
+ frame.addEventListener('pointerdown',e=>{
+  const wr=wrap.getBoundingClientRect();
+  const isHandle=(e.target===handle);
+  drag={handle:isHandle,x0:e.clientX,y0:e.clientY,
+    l:frame.offsetLeft,t:frame.offsetTop,w:frame.offsetWidth,h:frame.offsetHeight,wr:wr};
+  frame.setPointerCapture(e.pointerId);
+  e.preventDefault();
+ });
+ frame.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const wr=drag.wr;
+  if(drag.handle){
+   let w=Math.max(60,drag.w+(e.clientX-drag.x0));
+   let hh=Math.max(40,drag.h+(e.clientY-drag.y0));
+   frame.style.width=Math.min(w,wr.width-drag.l)+'px';
+   frame.style.height=Math.min(hh,wr.height-drag.t)+'px';
+  }else{
+   let l=Math.max(0,Math.min(wr.width-40,drag.l+(e.clientX-drag.x0)));
+   let t=Math.max(0,Math.min(wr.height-30,drag.t+(e.clientY-drag.y0)));
+   frame.style.left=l+'px';frame.style.top=t+'px';
+  }
+ });
+ ['pointerup','pointercancel'].forEach(ev=>frame.addEventListener(ev,()=>{
+  if(!drag)return;drag=null;
+  // normalize to %
+  const wr=wrap.getBoundingClientRect();
+  frame.style.left=(frame.offsetLeft/wr.width*100)+'%';
+  frame.style.top=(frame.offsetTop/wr.height*100)+'%';
+  frame.style.width=(frame.offsetWidth/wr.width*100)+'%';
+  frame.style.height=(frame.offsetHeight/wr.height*100)+'%';
+  saveRoi();
+ }));
+}
+async function ocrRaw(source){
+ if(!window.Tesseract) return '';
+ let prep=source;
+ try{prep=await preprocessForOCR(source);}catch(e){}
+ for(const lang of ['ron+eng','eng']){
+  try{
+   const r=await Tesseract.recognize(prep,lang,{tessedit_pageseg_mode:'6'});
+   const t=(r.data.text||'').trim();
+   if(looksLikeText(t.replace(/\s+/g,' '))) return t;
+  }catch(e){}
+ }
+ try{
+  const r=await Tesseract.recognize(source,'ron+eng');return (r.data.text||'').trim();
+ }catch(e){return '';}
+}
+function roiFractions(){
+ const wrap=$('screenWrap').getBoundingClientRect();
+ const f=$('roiFrame').getBoundingClientRect();
+ return {
+  x:Math.max(0,(f.left-wrap.left)/wrap.width),
+  y:Math.max(0,(f.top-wrap.top)/wrap.height),
+  w:Math.min(1,(f.width)/wrap.width),
+  h:Math.min(1,(f.height)/wrap.height)
+ };
+}
+async function scanROIOnce(){
+ if(roiBusy)return;
+ const v=$('preview');
+ if(!v.videoWidth){say('Pornește mai întâi camera sau partajează ecranul.');return;}
+ roiBusy=true;
+ try{
+  const fr=roiFractions();
+  const c=document.createElement('canvas');
+  const sw=Math.max(50,Math.round(v.videoWidth*fr.w)),sh=Math.max(30,Math.round(v.videoHeight*fr.h));
+  const scale=Math.min(2.5,1200/Math.max(sw,1));
+  c.width=Math.round(sw*scale);c.height=Math.round(sh*scale);
+  const x=c.getContext('2d');
+  x.fillStyle='#ffffff';x.fillRect(0,0,c.width,c.height);
+  x.drawImage(v,fr.x*v.videoWidth,fr.y*v.videoHeight,sw,sh,0,0,c.width,c.height);
+  const txt=await ocrRaw(c.toDataURL());
+  const lines=txt.split(/\r?\n/).map(s=>s.trim()).filter(s=>s.length>=3);
+  const fresh=[];
+  for(const line of lines){
+   if(/^(CHERY|Tu|Kitty)\s*:/i.test(line))continue;
+   const key=line.toLowerCase().replace(/[^a-z0-9ăâîșţț ]/gi,'').trim();
+   if(!key||seenLines.has(key))continue;
+   seenLines.add(key);
+   if(seenLines.size>300){const first=seenLines.values().next().value;seenLines.delete(first);}
+   fresh.push(line);
+  }
+  if(!fresh.length){
+   $('roiState').innerText='Scanare zonă: niciun mesaj nou clar. Mută cadrul exact peste chat și mărește-l.';
+   return;
+  }
+  $('roiState').innerText='Scanare zonă: '+fresh.length+' mesaj(e) nou(i) citite.';
+  for(const line of fresh.slice(-3)){
+   pushResult('chat TikTok (zonă)',line);
+   let user='viewer',msg=line;
+   const m=line.match(/^@?([A-Za-z0-9_.\-ăâîșţț ]{1,28}?)\s*[:\-]\s+(.{2,})$/);
+   if(m){user=m[1].trim();msg=m[2].trim();}
+   if($('roiAutoReply').checked && $('tkAuto').checked) tkReply(user,msg);
+   else $('tkLog').innerText=user+': '+msg+'\n'+$('tkLog').innerText;
+  }
+ }catch(e){
+  $('roiState').innerText='Scanarea zonei a eșuat o dată. Verifică previzualizarea.';
+ }
+ roiBusy=false;
+}
+function startRoiScan(){
+ stopRoiScan();
+ $('roiState').innerText='Scanare zonă pornită: citesc cadrul la fiecare 3 secunde și răspund la mesajele noi.';
+ scanROIOnce();
+ roiTimer=setInterval(scanROIOnce,3000);
+}
+function stopRoiScan(){
+ if(roiTimer)clearInterval(roiTimer);roiTimer=null;
+ const el=$('roiState');if(el&&el.innerText.startsWith('Scanare zonă pornită'))el.innerText='Scanare zonă oprită.';
+}
+
 /* TikTok */
 function tkReply(user,msg){
  const m=msg.toLowerCase();let r='';
@@ -480,5 +624,5 @@ function send(){
  $('txt').value='';
 }
 function run(c){$('txt').value=c;send();}
-restoreVoiceChoice();setChar(currentChar);renderBrain();;try{const _h=localStorage.getItem('cheryTkHandle');if(_h){$('tkHandle').value='@'+_h;$('tkHandleInfo').innerText='Salvat: @'+_h;}const _w=localStorage.getItem('cheryTkWs');if(_w)$('tkWs').value=_w;}catch(e){}
+restoreVoiceChoice();setChar(currentChar);renderBrain();initROI();;try{const _h=localStorage.getItem('cheryTkHandle');if(_h){$('tkHandle').value='@'+_h;$('tkHandleInfo').innerText='Salvat: @'+_h;}const _w=localStorage.getItem('cheryTkWs');if(_w)$('tkWs').value=_w;}catch(e){}
 </script></body></html>
