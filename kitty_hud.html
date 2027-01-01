@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ro"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KITTY JARVIS v0.5 — HUD FULL</title>
+<style>
+*{box-sizing:border-box;margin:0}html,body{height:100%}
+body{font-family:Inter,system-ui,Arial,sans-serif;background:#061224;color:#e8f6ff;overflow:hidden}
+.hud{height:100vh;display:flex;flex-direction:column;padding:14px;gap:12px;background:radial-gradient(1000px 600px at 50% 35%,#0b2f52,#061224 65%)}
+header{display:flex;justify-content:space-between;align-items:center;background:rgba(10,35,65,.75);border:1px solid #1e82b4;border-radius:14px;padding:12px 18px;box-shadow:0 0 24px rgba(0,180,255,.25)}
+.logo{font-size:24px;font-weight:800;color:#5fd8ff;letter-spacing:2px}
+.status{color:#ffb84d;font-weight:700}.status b{color:#7dffb0}
+main{flex:1;display:grid;grid-template-columns:300px 1fr 300px;gap:12px;min-height:0}
+.panel{background:rgba(8,30,58,.78);border:1px solid #1e82b4;border-radius:16px;padding:16px;box-shadow:inset 0 0 30px rgba(0,140,255,.08),0 0 18px rgba(0,180,255,.15)}
+h2{color:#5fd8ff;font-size:16px;letter-spacing:1px;margin-bottom:12px}
+button.cmd{display:flex;width:100%;justify-content:space-between;align-items:center;background:#0d2f52;color:#e8f6ff;border:1px solid #267aa8;border-radius:10px;padding:12px;margin:8px 0;cursor:pointer;font-size:15px}
+button.cmd:hover{background:#144a77}
+.refused{color:#ff7a7a!important}.badge{margin-top:14px;display:inline-block;background:#063d24;color:#7dffb0;border:1px solid #2ecc71;padding:6px 12px;border-radius:20px;font-weight:700}
+.center{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.orb{width:250px;height:250px;border-radius:50%;display:grid;place-items:center;font-size:34px;font-weight:900;letter-spacing:3px;color:#fff;background:radial-gradient(circle at 35% 30%,#7fe3ff,#0aa0e6 45%,#064a7a);border:4px solid #5fd8ff;box-shadow:0 0 45px #00b4ff,0 0 110px rgba(0,180,255,.45);animation:pulse 2.2s infinite}
+@keyframes pulse{50%{transform:scale(1.04)}}
+.ring{width:330px;height:330px;border:2px dashed rgba(95,216,255,.45);border-radius:50%;position:absolute;animation:spin 12s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.input-row{display:flex;gap:10px;margin-top:18px;width:100%;max-width:520px}
+input{flex:1;background:#0a2744;border:1px solid #1e82b4;border-radius:12px;padding:14px;color:#e8f6ff;font-size:16px}
+button.send,button.mic{background:#0aa0e6;border:none;border-radius:12px;padding:14px 18px;color:#fff;font-weight:700;cursor:pointer}
+button.mic{background:#2a6bb0}
+#log{height:220px;overflow:auto;background:#041627;border-radius:12px;padding:12px;font-size:14px;line-height:1.5;border:1px solid #154a6e;white-space:pre-wrap}
+footer{text-align:center;color:#7eb8d8;font-size:13px;padding:6px}
+ul{list-style:none;padding:0}li{margin:6px 0;color:#b8e0ff}
+</style></head><body>
+<div class="hud">
+<header>
+  <div class="logo">🐱 KITTY JARVIS v0.5</div>
+  <div class="status">STATUS: <b>ONLINE</b> · VOCE BROWSER · LOCAL</div>
+</header>
+<main>
+  <div class="panel">
+    <h2>COMENZI RAPIDE</h2>
+    <button class="cmd" onclick="run('deschide notepad')">Notepad <span>▶</span></button>
+    <button class="cmd" onclick="run('deschide pulsedeck')">PulseDeck <span>▶</span></button>
+    <button class="cmd" onclick="run('deschide obs')">OBS Studio <span>▶</span></button>
+    <button class="cmd" onclick="run('screenshot')">Screenshot <span>▶</span></button>
+    <button class="cmd" onclick="run('ora')">Ora <span>▶</span></button>
+    <button class="cmd" onclick="run('status')">Status <span>▶</span></button>
+    <div class="badge">Zero Data Loss</div>
+  </div>
+  <div class="panel center" style="position:relative">
+    <div class="ring"></div>
+    <div class="orb">KITTY</div>
+    <div style="margin-top:24px;color:#9fd8ff;font-size:15px" id="hear">Aștept comanda, sir...</div>
+    <div class="input-row">
+      <input id="txt" placeholder="Scrie comanda sau apasă microfonul..." onkeydown="if(event.key==='Enter')send()">
+      <button class="mic" id="mic">🎤</button>
+      <button class="send" onclick="send()">TRIMITE</button>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>CREIER (localStorage)</h2>
+    <ul id="brainList"></ul>
+    <h2 style="margin-top:18px">LOG</h2>
+    <div id="log">Sistem gata. Spune sau scrie o comandă.</div>
+  </div>
+</main>
+<footer><p>KITTY JARVIS v0.5 — HUD browser (voce + localStorage). Python v0.4 = mâini reale pe PC (MODE=real); aici e interfața v0.5.</p></footer>
+</div>
+<script>
+let memory=JSON.parse(localStorage.getItem('kittyBrain')||'{}');
+function renderBrain(){let k=Object.keys(memory);document.getElementById('brainList').innerHTML=k.length?k.map(x=>'<li>• '+memory[x]+'</li>').join(''):'<li>• (gol — memorează ceva)</li>'}
+function say(s){document.getElementById('log').innerText='Kitty: '+s+'\n'+document.getElementById('log').innerText;document.getElementById('hear').innerText=s;try{speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(s);u.lang='ro-RO';speechSynthesis.speak(u)}catch(e){}}
+function run(c){document.getElementById('txt').value=c;send()}
+function handle(raw){
+ let t=raw.toLowerCase().replace(/^hey jarvis,?\s*/,'').replace(/^jarvis,?\s*/,'').trim();
+ const allowed={notepad:'Notepad',pulsedeck:'PulseDeck DJ',obs:'OBS Studio'};
+ if(t.startsWith('deschide ')){let a=t.slice(9).trim();return allowed[a]?`[SIMULARE] Aș deschide ${allowed[a]}, sir. Pe PC, Python v0.4 (MODE=real) o deschide real.`:`Nu deschid '${a}', sir: nu e pe lista sigură.`}
+ if(t==='screenshot')return 'Screenshot: pe PC se face cu Pillow (v0.4). Aici e interfața, sir.';
+ if(t.startsWith('cauta ')||t.startsWith('caută '))return 'Căutare: pe PC caută în E:\\CASAKITTY2026 (FTS5). Termen: '+t.slice(6)+', sir.';
+ if(t.startsWith('memoreaza:')){let f=raw.split(':').slice(1).join(':').trim();memory[Date.now()]=f;localStorage.setItem('kittyBrain',JSON.stringify(memory));renderBrain();return 'Am memorat, sir: '+f}
+ if(t.includes('ce stii'))return Object.keys(memory).length?JSON.stringify(Object.values(memory)):'Nimic memorat încă, sir.';
+ if(t.includes('ora'))return 'Este ora '+new Date().toLocaleTimeString('ro-RO')+', sir.';
+ if(t.includes('status'))return 'Status, sir: HUD v0.5 full-screen activ | voce browser activă | Ollama se conectează separat pe PC.'
+ return 'Am înțeles, sir: '+raw;
+}
+function send(){let v=document.getElementById('txt').value.trim();if(!v)return;document.getElementById('log').innerText='Tu: '+v+'\n'+document.getElementById('log').innerText;say(handle(v));document.getElementById('txt').value=''}
+document.getElementById('mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){say('Microfonul vocal merge în Chrome/Edge. Folosește textul, sir.');return}let r=new SR();r.lang='ro-RO';r.onresult=e=>{document.getElementById('txt').value=e.results[0][0].transcript;send()};r.start();say('Ascult, sir...')};
+renderBrain();
+</script></body></html>
